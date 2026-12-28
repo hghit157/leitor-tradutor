@@ -1,8 +1,11 @@
 // Implementação HOST da API Tachiyomi (extensions-lib 1.6/1.7).
 // Ver o comentário no topo de SManga.kt para o contrato.
+@file:OptIn(ExperimentalTime::class)
+
 package eu.kanade.tachiyomi.source.model
 
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
 @Suppress("UNUSED", "PropertyName")

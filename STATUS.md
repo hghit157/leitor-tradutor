@@ -24,6 +24,11 @@ principal.** Otaku Life normal e Otaku Life Teste intocados.
   valida. Se o Actions recusar o AGP, o fallback é subir o AGP
   para 8.10+ (Gradle 8.14 já serve). Nada mais precisou de mudar
   para o 36 (sem APIs novas usadas).
+- **Build #6 falhou (run nº 6, commit 9c90804):** erro Kotlin em
+  `SChapter.kt:125` — o `Instant` do `kotlin.time` é experimental
+  no Kotlin 2.2.21 e falta o opt-in. Fix: `@file:OptIn(ExperimentalTime::class)`
+  no topo de `SChapter.kt` (antes do package). Compile-check local
+  EXIT=0, 0 erros. Não muda a versão: continua 1.0.3/vc4.
 
 ### 2. Cloudflare do MangaDex na rede dele — o que acontece e o fix
 - Achado novo do usuário testando a 1.0.1 no Edge 30 Pro (prints
