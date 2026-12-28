@@ -64,7 +64,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionInfo
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionIntents
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionRepo
-import com.multifontes.leitor.tradutor.data.extensions.MihonInstalledExtension
 import com.multifontes.leitor.tradutor.data.extensions.MihonRepoEntry
 import com.multifontes.leitor.tradutor.ui.components.EmptyState
 import com.multifontes.leitor.tradutor.ui.components.ErrorState
@@ -244,9 +243,11 @@ fun ExtensionsScreen(
                     }
 
                     // Extensões do índice Mihon/Komikku dos repos
-                    // (index.min.json). Instalar baixa o APK e abre o
-                    // instalador do sistema — a fonte Mihon em si
-                    // ainda não é executada pelo app (ver STATUS.md).
+                    // (index.min.json / index.json). Instalar baixa o
+                    // APK e abre o instalador do sistema — depois de
+                    // instalada, a extensão aparece em "Instaladas"
+                    // e, ao ativar, as fontes dela entram na Buscar
+                    // e na Biblioteca (runtime Mihon, 1.0.2).
                     item {
                         SectionTitle(text = "Extensões do repositório (Mihon/Komikku)")
                         Text(
@@ -298,33 +299,10 @@ fun ExtensionsScreen(
                         }
                     }
 
-                    // Extensões Mihon/Komikku instaladas no aparelho:
-                    // só listadas. A execução das fontes delas ainda
-                    // não é suportada — ver STATUS.md.
-                    item {
-                        SectionTitle(text = "Extensões Mihon instaladas")
-                        Text(
-                            text = "A execução de fontes Mihon ainda não é " +
-                                "suportada nesta versão — estas extensões " +
-                                "estão instaladas no aparelho, mas o app " +
-                                "ainda não carrega as fontes delas.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-                    if (currentState.mihonInstalled.isEmpty()) {
-                        item {
-                            EmptyState(message = "Nenhuma extensão Mihon detetada")
-                        }
-                    } else {
-                        currentState.mihonInstalled.forEach { installed ->
-                            item(key = "mihon-installed:${installed.packageName}") {
-                                MihonInstalledRow(installed = installed)
-                            }
-                        }
-                    }
-
+                    // Extensões Mihon/Komikku instaladas: desde a 1.0.2
+                    // aparecem na lista "Instaladas" acima, com toggle
+                    // (ativar carrega as fontes delas) e o motivo quando
+                    // não carregam — ver ExtensionRegistry.extensionInfos.
                     item {
                         SectionTitle(text = "Instalar de ficheiro")
                         Text(
@@ -363,14 +341,25 @@ fun ExtensionsScreen(
 
     val trustInfo = pendingTrust
     if (trustInfo != null) {
+        val isMihon = trustInfo.manifest.type ==
+            com.multifontes.leitor.tradutor.data.extensions.ExtensionManifest.TYPE_MIHON
         AlertDialog(
             onDismissRequest = { viewModel.cancelTrust() },
             title = { Text(text = "Ativar extensão?") },
             text = {
                 Text(
-                    text = "Esta extensão vem de fora do app. Só ative " +
-                        "extensões de fontes em que confia.\n\n" +
-                        "${trustInfo.manifest.name} (${trustInfo.manifest.packageName})",
+                    text = if (isMihon) {
+                        "Esta extensão executa código no aparelho, como " +
+                            "no Mihon/Komikku. Só ative extensões de " +
+                            "fontes em que confia — uma extensão " +
+                            "maliciosa pode roubar dados ou mostrar " +
+                            "conteúdo impróprio.\n\n" +
+                            "${trustInfo.manifest.name} (${trustInfo.manifest.packageName})"
+                    } else {
+                        "Esta extensão vem de fora do app. Só ative " +
+                            "extensões de fontes em que confia.\n\n" +
+                            "${trustInfo.manifest.name} (${trustInfo.manifest.packageName})"
+                    },
                 )
             },
             confirmButton = {
@@ -462,6 +451,29 @@ private fun ExtensionRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // Mihon: quantas fontes estão ativas, ou o motivo
+                    // quando o pacote não carregou.
+                    if (info.manifest.type ==
+                        com.multifontes.leitor.tradutor.data.extensions.ExtensionManifest.TYPE_MIHON
+                    ) {
+                        if (info.mihonError != null) {
+                            Text(
+                                text = "Não carregou: ${info.mihonError}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (info.enabled) {
+                            Text(
+                                text = if (info.mihonSourceCount == 1) {
+                                    "1 fonte ativa"
+                                } else {
+                                    "${info.mihonSourceCount} fontes ativas"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
                 Switch(
                     checked = info.enabled,
@@ -541,36 +553,6 @@ private fun MihonEntryRow(
                     Text(text = if (downloading) "A baixar…" else "Instalar")
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun MihonInstalledRow(installed: MihonInstalledExtension) {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = installed.label,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = installed.packageName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "v${installed.versionName} · execução não suportada",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

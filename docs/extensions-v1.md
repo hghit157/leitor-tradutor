@@ -1,20 +1,22 @@
-# Extensões v1 — Otaku Translate 1.0.1
+# Extensões v1 — Otaku Translate 1.0.2
 
-Formato PRÓPRIO do Otaku Translate. **Não é compatível com o
-extensions-lib do Mihon/Tachiyomi nem com extensões do Komikku**:
-o host nunca executa código da extensão. A extensão é um APK
-instalado que só DECLARA uma fonte de API genérica; o host lê a
-declaração e fala com a API por HTTP, com o seu próprio OkHttp.
+Formato PRÓPRIO do Otaku Translate, MAIS o runtime Mihon/Komikku
+(1.0.2). As extensões no formato próprio continuam a só declarar
+uma fonte de API genérica; o host lê a declaração e fala com a
+API por HTTP, com o seu próprio OkHttp. **As extensões
+Mihon/Komikku (lib 1.6) agora EXECUTAM**: o host carrega o dex do
+APK instalado, instancia a fonte e chama a API Tachiyomi (ver
+secção 7). A extensão é código de terceiros a correr dentro do
+processo do app — o mesmo que o Mihon/Komikku fazem — e só
+carrega o que o usuário instalou E ativou com o diálogo de
+confiança.
 
 **1.0.1 — repositórios Mihon/Komikku:** a tela de Extensões lê o
-índice `index.min.json` dos repositórios adicionados, lista as
-extensões do repo (nome, idioma, versão) e instala o APK (baixa
-e abre o instalador do sistema via FileProvider). As extensões
-Mihon instaladas são só LISTADAS — a execução das fontes delas
-ainda não existe (ver secção 6). A URL colada pelo usuário
-(`github.com/.../raw/...`) é convertida para
-`raw.githubusercontent.com` e `index.pb` para `index.min.json`
-automaticamente (ver `MihonRepoIndex`).
+índice `index.min.json` **ou** `index.json` dos repositórios
+adicionados (o repo real do keiyoushi é `index.json` — ver
+secção 6), lista as extensões do repo (nome, idioma, versão) e
+instala o APK (baixa e abre o instalador do sistema via
+FileProvider).
 
 ## O que a v1 faz — e o que não faz
 
@@ -22,14 +24,14 @@ Faz: descobrir APKs de extensão instalados, ativar/desativar cada
 um, e listar/buscar/detalhar/ler capítulos de mangá/manhwa das
 fontes ativas junto à embutida (MangaDex, em inglês).
 
-Não faz: executar código da extensão (sem ClassLoader, sem
-extensions-lib); fontes de anime por extensão; download de extensão
+Não faz: fontes de anime por extensão; download de extensão
 a partir de repositório **no formato próprio v1** (a lista de
 repositórios v1 é só guardada, a instalação é manual pelo
 instalador do sistema — o download por URL existe só para os
 repositórios Mihon/Komikku, ver secção 6); login, token ou
 qualquer credencial na extensão; conteúdo +18 (filtrado no host,
-a extensão não consegue contornar).
+a extensão não consegue contornar); executar extensões
+pré-1.6 (RxJava) nem extensões privadas (`.ext`) — ver secção 7.
 
 ## 1. O APK da extensão
 
@@ -175,26 +177,83 @@ base e os endpoints é pesquisa, não código desta v1.
   `ExtensionRegistry.refresh(context)` ao arrancar e após
   ativar/desativar/instalar/desinstalar.
 
-## 6. Repositórios Mihon/Komikku (1.0.1) — lista e instala, sem executar
+## 6. Repositórios Mihon/Komikku (1.0.1, revisto na 1.0.2) — lista, instala E executa
 
 O que funciona: adicionar o repo (ex. keiyoushi,
 `https://github.com/keiyoushi/extensions/raw/repo/index.pb`),
-ler o `index.min.json` (a URL é normalizada para
-`raw.githubusercontent.com/.../repo/index.min.json`), listar as
-extensões (nome, idioma, versão, fontes) e instalar — o APK baixa
-para o cache e o instalador do sistema abre para confirmar.
-
-O que NÃO funciona (honesto): executar as fontes das extensões
-Mihon/Komikku instaladas. O formato Mihon mete o código da fonte
-dentro do APK — carregar isso exigiria um runtime com a ABI do
-Tachiyomi (`Source`/`HttpSource`, RxJava, Jsoup) mais
-DexClassLoader, e executar código de terceiros sem sandbox. Nada
-disso existe neste app: as extensões instaladas aparecem na tela
-como "execução não suportada" e não entram na Buscar/Biblioteca.
+ler o índice (a URL é normalizada para
+`raw.githubusercontent.com/.../repo/index.min.json` OU
+`index.json` — o repo real do keiyoushi é `index.json`, com
+estrutura `{extensionList: {extensions: [...]}}`; na 1.0.1 só se
+tentava `index.min.json` como array simples, por isso o repo do
+usuário vinha sempre vazio), listar as extensões (nome, idioma,
+versão, fontes) e instalar — o APK baixa para o cache e o
+instalador do sistema abre para confirmar. As extensões
+instaladas entram na lista "Instaladas" com toggle e, com a
+1.0.2, **executam** (ver secção 7) — já não há "execução não
+suportada".
 
 Descoberta das instaladas: `MihonExtensionDiscovery` lista os
 pacotes `eu.kanade.tachiyomi.extension.*` visíveis para o app. No
-Android 11+, sem `QUERY_ALL_PACKAGES` (que este app NÃO pede),
-a lista pode vir incompleta — decisão por tomar com o usuário
-antes de pedir essa permissão. Entradas `nsfw=1` do índice são
-filtradas (nada de +18).
+Android 11+, o app pede `QUERY_ALL_PACKAGES` (1.0.2 — o usuário
+pediu reutilizar as extensões já instaladas; sem ela o
+`getInstalledPackages` esconde pacotes; o app só usa a lista
+para encontrar pacotes de extensão que o usuário ativar;
+distribui-se por APK no GitHub, não pela Play Store). Entradas
+`nsfw=1` do índice são filtradas (nada de +18).
+
+## 7. Runtime Mihon/Komikku (1.0.2) — como funciona
+
+O host traz o mínimo viável da ABI Tachiyomi, lib 1.6 (igual ao
+Mihon atual), em `eu/kanade/tachiyomi/`: `Source`,
+`CatalogueSource`, `ConfigurableSource`, `SourceFactory`,
+`HttpSource` (`headers` `by lazy` — o `init` do KeiSource
+substitui o campo `headers$delegate` por reflexão), modelos
+`SManga`/`SChapter`/`Page`/`MangasPage`/`SMangaUpdate`/
+`UpdateStrategy`/`Filter`/`FilterList`, `NetworkHelper` (OkHttp
+5.4.0 — a versão exata que o keiyoushi compila — com os 3
+interceptores que o KeiSource exige: `UncaughtExceptionInterceptor`,
+`UserAgentInterceptor`, `CloudflareInterceptor`; CookieJar em
+memória; cache 32 MB) e `AppInfo`.
+
+Carregamento (`data/mihon/`): `MihonExtensionLoader` descobre os
+pacotes de extensão instalados (meta-data
+`tachiyomi.extension.class`, `tachiyomix.name`,
+`tachiyomix.extensionLib` — só lib 1.6), verifica as assinaturas
+SHA-256 e o conteúdo adulto, e instancia a fonte com um
+`ChildFirstClassLoader` (subclasse de `PathClassLoader`, funciona
+no minSdk 26; whitelist parent-first para os pacotes que o host
+fornece: `eu.kanade.tachiyomi.*`, `okhttp3.`, `okio.`, `kotlin.*`,
+`kotlinx.*`, `uy.kohesive.injekt.*`, `org.jsoup.`, `org.json.`,
+`com.squareup.zstd.`, `org.brotli.`, `com.google.gson.`).
+`MihonRuntime` regista `Application`, `Json` e `NetworkHelper`
+no Injekt antes de carregar — é o que o dex da extensão lê.
+`MihonMangaSource` adapta a fonte para o `MangaSource` interno
+(id `mihon:<pacote>:<id>`); uma extensão que falhar ao carregar
+não quebra as outras nem o MangaDex. Os headers da fonte
+(Referer + User-Agent) vão para o Coil no leitor.
+
+Segurança (honesta): executa-se código da extensão dentro do
+processo do app, como no Mihon/Komikku — sem sandbox. Por isso
+só carregam APKs que o usuário instalou E ativou com o diálogo
+de confiança; APKs sem assinatura não carregam; extensões
+adultas (`nsfw=1` ou `contentWarning=2`) não carregam; MIXED
+(ex.: o próprio MangaDex) carrega, com filtro por obra no
+adaptador. Nada é executado sem o usuário ter instalado.
+
+Verificação: compile-check local EXIT=0 (65 ficheiros, 0 erros,
+0 warnings) + teste de ligação na JVM com o dex REAL do MangaDex
+1.6.9 — `Generated.createSources()` devolveu 62 fontes, o
+`client` do KeiSource construiu-se com os interceptores
+obrigatórios, e `getMangaUrl`/`getChapterUrl`/`getHomeUrl`/
+`imageRequestFor` passaram (ver `STATUS.md` 1.0.2). **Não testado
+no aparelho ainda.**
+
+Limites conhecidos da 1.0.2: só lib 1.6 (sem pontes legadas
+RxJava — extensões pré-1.6 não carregam); sem extensões privadas
+(`.ext`); sem tela de configurações da fonte (a extensão usa os
+valores por omissão); `CloudflareInterceptor` é pass-through
+(sites com challenge dão 403); sem filtro de idioma — extensões
+multi-idioma (MangaDex, 66 fontes) carregam todas as fontes e o
+mesmo título pode repetir-se na busca; só a 1ª página nas listas;
+`getFilterList` com `supportsFilterFetching` não testado ao vivo.

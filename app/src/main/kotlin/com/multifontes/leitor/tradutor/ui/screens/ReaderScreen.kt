@@ -274,6 +274,17 @@ private fun ReaderContent(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    // Headers das imagens das páginas (1.0.2): as fontes Mihon
+    // precisam do Referer/User-Agent da fonte no Coil — sem eles,
+    // os sites que exigem Referer devolvem 403 nas imagens. Nas
+    // outras fontes vem vazio e fica só o UA do ApiClient.
+    val pageHeaders = remember(chapter) {
+        runCatching {
+            ExtensionRegistry.sourceForChapter(chapter)
+                ?.pageHeaders(chapter).orEmpty()
+        }.getOrDefault(emptyMap())
+    }
+
     // Tema pela capa: destaque da barra superior.
     val accent = rememberCoverAccent(coverUrl, MaterialTheme.colorScheme.primary)
     val onAccent = accentOnColor(accent)
@@ -459,6 +470,7 @@ private fun ReaderContent(
             } else if (effectiveLayout == ReadingLayout.PAGED) {
                 PagedReader(
                     pages = pages,
+                    pageHeaders = pageHeaders,
                     direction = direction,
                     pagerState = pagerState,
                     translations = translations,
@@ -468,6 +480,7 @@ private fun ReaderContent(
             } else {
                 VerticalReader(
                     pages = pages,
+                    pageHeaders = pageHeaders,
                     translations = translations,
                     translationVisible = translationVisible,
                     onPageChange = { pageIndex = it },
@@ -760,6 +773,7 @@ private fun TextReader(
 @Composable
 private fun VerticalReader(
     pages: List<String>,
+    pageHeaders: Map<String, String>,
     translations: Map<Int, TranslationResult>,
     translationVisible: Boolean,
     onPageChange: (Int) -> Unit,
@@ -773,6 +787,7 @@ private fun VerticalReader(
             val result = if (translationVisible) translations[index] else null
             PageImage(
                 pageUrl = url,
+                pageHeaders = pageHeaders,
                 pageNumber = index + 1,
                 contentScale = ContentScale.FillWidth,
                 translationBoxes = result?.boxes,
@@ -787,6 +802,7 @@ private fun VerticalReader(
 @Composable
 private fun PagedReader(
     pages: List<String>,
+    pageHeaders: Map<String, String>,
     direction: ReadingDirection,
     pagerState: androidx.compose.foundation.pager.PagerState,
     translations: Map<Int, TranslationResult>,
@@ -804,6 +820,7 @@ private fun PagedReader(
         val result = if (translationVisible) translations[page] else null
         PageImage(
             pageUrl = pages[page],
+            pageHeaders = pageHeaders,
             pageNumber = page + 1,
             contentScale = ContentScale.Fit,
             translationBoxes = result?.boxes,
@@ -817,13 +834,23 @@ private fun PagedReader(
 /**
  * Pedido de imagem de página com o User-Agent de navegador do
  * [ApiClient]: as chamadas JSON das fontes já usam esse UA e passam;
- * o Coil, por omissão, pede com "okhttp/4.x". Sem `Referer`.
+ * o Coil, por omissão, pede com "okhttp/4.x". Os [pageHeaders] da
+ * fonte (Mihon: Referer + UA da fonte) sobrepõem-se ao UA por
+ * omissão — sem `Referer`, os sites que o exigem devolvem 403.
  */
-private fun pageImageRequest(context: Context, pageUrl: String): ImageRequest =
-    ImageRequest.Builder(context)
+private fun pageImageRequest(
+    context: Context,
+    pageUrl: String,
+    pageHeaders: Map<String, String> = emptyMap(),
+): ImageRequest {
+    val builder = ImageRequest.Builder(context)
         .data(pageUrl)
         .setHeader("User-Agent", ApiClient.USER_AGENT)
-        .build()
+    for ((name, value) in pageHeaders) {
+        builder.setHeader(name, value)
+    }
+    return builder.build()
+}
 
 /**
  * Uma página do capítulo: [AsyncImage] simples (Coil 2) com zoom por
@@ -838,6 +865,7 @@ private fun pageImageRequest(context: Context, pageUrl: String): ImageRequest =
 @Composable
 private fun PageImage(
     pageUrl: String,
+    pageHeaders: Map<String, String>,
     pageNumber: Int,
     contentScale: ContentScale,
     translationBoxes: List<TextBox>?,
@@ -875,7 +903,7 @@ private fun PageImage(
         // tentar de novo não mudaria nada, porque o model é a mesma URL.
         key(pageUrl, retryKey) {
             AsyncImage(
-                model = pageImageRequest(context, pageUrl),
+                model = pageImageRequest(context, pageUrl, pageHeaders),
                 contentDescription = "Página $pageNumber",
                 contentScale = contentScale,
                 placeholder = ColorPainter(Color(0xFF1A1A1A)),
@@ -911,7 +939,7 @@ private fun PageImage(
                     Modifier.fillMaxSize()
                 }
                 AsyncImage(
-                    model = pageImageRequest(context, pageUrl),
+                    model = pageImageRequest(context, pageUrl, pageHeaders),
                     contentDescription = "Página $pageNumber",
                     contentScale = contentScale,
                     placeholder = ColorPainter(Color(0xFF1A1A1A)),

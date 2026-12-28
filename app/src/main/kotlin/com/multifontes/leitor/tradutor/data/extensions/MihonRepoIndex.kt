@@ -1,30 +1,31 @@
-// Índice de repositório Mihon/Komikku (index.min.json) — ler e
-// instalar extensões do repo, SEM executar o código delas.
+// Índice de repositório Mihon/Komikku (index.min.json / index.json) —
+// ler e instalar extensões do repo. A EXECUÇÃO das fontes é do
+// runtime Mihon (1.0.2, ver MihonExtensionLoader).
 //
 // O usuário colou o repo do keiyoushi
 // (https://github.com/keiyoushi/extensions/raw/repo/index.pb):
 // a URL de exibição do GitHub não serve para buscar o ficheiro —
-// o índice real é o index.min.json em
-// raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json.
-// A normalização (ver normalizeIndexUrls) converte github.com/.../raw
-// e /blob para raw.githubusercontent.com e troca index.pb por
-// index.min.json (o .pb é protobuf e não é lido nesta v1).
+// o índice real está em
+// raw.githubusercontent.com/keiyoushi/extensions/repo/index.json
+// (o index.min.json NÃO existe neste repo — a 1.0.1 só tentava
+// esse e o repo vinha sempre vazio; a 1.0.2 tenta os dois).
 //
-// Formato do index.min.json (repo Mihon — array JSON, um objeto por
-// extensão): name, pkg (ex. "eu.kanade.tachiyomi.extension.en.mangadex"),
-// apk (caminho relativo, ex. "apk/...apk"), lang, code (versionCode),
-// version, nsfw (0/1), sources[] (id, name, lang, baseUrl).
-// O apk resolve-se contra a pasta do índice (ver apkUrl).
+// Formatos aceites:
+// - index.min.json (repo Mihon antigo — array JSON, um objeto por
+//   extensão): name, pkg, apk (caminho relativo), lang, code
+//   (versionCode), version, nsfw (0/1), sources[] (id, name, lang,
+//   baseUrl). O apk resolve-se contra a pasta do índice.
+// - index.json (keiyoushi — objeto): { extensionList:
+//   { extensions: [{ name, packageName, resources: { apkUrl },
+//   extensionLib, versionCode (string), versionName,
+//   contentWarning ("CONTENT_WARNING_SAFE|MIXED|NSFW"), sources:
+//   [{ id (string), name, language, homeUrl }] }] } }. O apkUrl já
+//   vem absoluto.
 //
-// O QUE ISTO NÃO FAZ: executar extensões Mihon/Komikku. O formato
-// Mihon mete o código da fonte dentro do APK (classe fonte carregada
-// por DexClassLoader, API Tachiyomi/Mihon com OkHttp/RxJava/Jsoup) —
-// carregar isso exigiria um runtime com a ABI do Tachiyomi
-// (Source/HttpSource, RxJava, Jsoup) e executar código de terceiros
-// sem sandbox, o que não existe neste app. Aqui só se LISTA o
-// índice e se INSTALA o APK (o instalador do sistema confirma).
-// As fontes Mihon instaladas aparecem na tela como "instalada,
-// execução não suportada" — ver MihonExtensionDiscovery.
+// O QUE ISTO NÃO FAZ: executar extensões Mihon/Komikku. Aqui só se
+// LISTA o índice e se INSTALA o APK (o instalador do sistema
+// confirma). As fontes Mihon instaladas são carregadas pelo
+// runtime — ver MihonExtensionLoader.
 package com.multifontes.leitor.tradutor.data.extensions
 
 import com.multifontes.leitor.tradutor.data.api.ApiClient
@@ -57,12 +58,49 @@ data class MihonRepoSource(
     val baseUrl: String = "",
 )
 
+/** Formato index.json do keiyoushi (ver o comentário no topo). */
+@Serializable
+private data class KeiyoushiIndex(
+    val extensionList: KeiyoushiExtensionList? = null,
+)
+
+@Serializable
+private data class KeiyoushiExtensionList(
+    val extensions: List<KeiyoushiEntry> = emptyList(),
+)
+
+@Serializable
+private data class KeiyoushiEntry(
+    val name: String = "",
+    val packageName: String = "",
+    val resources: KeiyoushiResources? = null,
+    val extensionLib: String = "",
+    val versionCode: String = "",
+    val versionName: String = "",
+    val contentWarning: String = "",
+    val sources: List<KeiyoushiSource> = emptyList(),
+)
+
+@Serializable
+private data class KeiyoushiResources(
+    val apkUrl: String = "",
+)
+
+@Serializable
+private data class KeiyoushiSource(
+    val id: String = "",
+    val name: String = "",
+    val language: String = "",
+    val homeUrl: String = "",
+)
+
 object MihonRepoIndex {
 
     /**
      * URLs candidatas do índice para a URL colada pelo usuário, por
      * ordem de tentativa. Converte github.com/.../raw e /blob para
-     * raw.githubusercontent.com e index.pb para index.min.json.
+     * raw.githubusercontent.com e index.pb para index.min.json /
+     * index.json (o .pb é protobuf e não é lido).
      */
     fun normalizeIndexUrls(rawUrl: String): List<String> {
         val trimmed = rawUrl.trim().trimEnd('/')
@@ -72,24 +110,34 @@ object MihonRepoIndex {
         when {
             normalized.endsWith("index.min.json") -> {
                 candidates += normalized
+                candidates += normalized.replace("index.min.json", "index.json")
+            }
+            normalized.endsWith("index.json") -> {
+                candidates += normalized
             }
             normalized.endsWith("index.pb") -> {
-                candidates += normalized.substringBeforeLast('/') + "/index.min.json"
+                val dir = normalized.substringBeforeLast('/')
+                candidates += "$dir/index.min.json"
+                candidates += "$dir/index.json"
                 candidates += normalized
             }
             normalized.endsWith(".json") -> {
                 candidates += normalized
             }
             normalized.endsWith(".pb") -> {
-                candidates += normalized.substringBeforeLast('/') + "/index.min.json"
+                val dir = normalized.substringBeforeLast('/')
+                candidates += "$dir/index.min.json"
+                candidates += "$dir/index.json"
                 candidates += normalized
             }
             else -> {
                 // URL de pasta ou raiz do repo: o índice vive na pasta.
                 candidates += "$normalized/index.min.json"
+                candidates += "$normalized/index.json"
                 // Raiz do repo sem pasta: tenta a pasta "repo" (caso keiyoushi).
                 if (!normalized.endsWith("/repo")) {
                     candidates += "$normalized/repo/index.min.json"
+                    candidates += "$normalized/repo/index.json"
                 }
             }
         }
@@ -130,8 +178,7 @@ object MihonRepoIndex {
         for (candidate in candidates) {
             try {
                 val body = ApiClient.getJson(candidate)
-                val entries = ApiClient.json
-                    .decodeFromString<List<MihonRepoEntry>>(body)
+                val entries = parseIndex(body)
                     .filter { it.nsfw != 1 && it.pkg.isNotBlank() && it.name.isNotBlank() }
                 if (entries.isEmpty()) continue
                 val base = candidate.substringBeforeLast('/')
@@ -143,6 +190,53 @@ object MihonRepoIndex {
             }
         }
         throw lastError ?: IllegalStateException("Índice do repositório vazio")
+    }
+
+    /**
+     * Parse do índice nos dois formatos: array simples (index.min.json
+     * antigo) ou objeto keiyoushi (index.json). Lança quando nenhum
+     * dos dois parsear.
+     */
+    fun parseIndex(body: String): List<MihonRepoEntry> {
+        runCatching {
+            return ApiClient.json.decodeFromString<List<MihonRepoEntry>>(body)
+        }
+        val keiyoushi = runCatching {
+            ApiClient.json.decodeFromString<KeiyoushiIndex>(body)
+        }.getOrNull()
+        val extensions = keiyoushi?.extensionList?.extensions
+        if (!extensions.isNullOrEmpty()) {
+            return extensions.map { it.toEntry() }
+        }
+        throw IllegalStateException("Formato de índice desconhecido")
+    }
+
+    /** Entrada keiyoushi -> entrada do app (apkUrl já vem absoluto). */
+    private fun KeiyoushiEntry.toEntry(): MihonRepoEntry {
+        val sources = sources.map {
+            MihonRepoSource(
+                id = it.id.toLongOrNull() ?: 0L,
+                name = it.name,
+                lang = it.language,
+                baseUrl = it.homeUrl,
+            )
+        }
+        val lang = when (sources.size) {
+            0 -> ""
+            1 -> sources.first().lang
+            else -> "all"
+        }
+        return MihonRepoEntry(
+            name = name,
+            pkg = packageName,
+            apk = resources?.apkUrl.orEmpty(),
+            lang = lang,
+            code = versionCode.toIntOrNull() ?: 0,
+            version = versionName,
+            nsfw = if (contentWarning == "CONTENT_WARNING_NSFW") 1 else 0,
+            sources = sources,
+            apkUrl = resources?.apkUrl.orEmpty(),
+        )
     }
 
     /**

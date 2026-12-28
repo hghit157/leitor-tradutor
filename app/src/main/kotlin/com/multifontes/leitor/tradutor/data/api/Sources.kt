@@ -31,6 +31,15 @@ interface MangaSource {
      * `pages()`.
      */
     suspend fun textContent(chapter: Chapter): String? = null
+
+    /**
+     * Headers HTTP para carregar as imagens das páginas de um
+     * capítulo no leitor (ex.: o Referer da fonte). Por omissão
+     * vazio — só as fontes Mihon o preenchem (o headers da fonte).
+     * O leitor usa-os no Coil; sem eles, os sites que exigem
+     * Referer devolvem 403 nas imagens.
+     */
+    fun pageHeaders(chapter: Chapter): Map<String, String> = emptyMap()
 }
 
 /** As fontes do app, já instanciadas. Só o MangaDex embutido — nada de anime, nada +18. */

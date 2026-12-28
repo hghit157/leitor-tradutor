@@ -1,4 +1,210 @@
-# STATUS — Otaku Translate 1.0.1
+# STATUS — Otaku Translate 1.0.2
+
+## 1.0.2 — Execução de extensões Mihon/Komikku (28/12/2026)
+
+Versão **1.0.2 / versionCode 3**. **NADA publicado no GitHub —
+runtime pronto localmente; a publicação fica para o agente
+principal.** Otaku Life normal e Otaku Life Teste intocados.
+
+### 1. Pedido do usuário
+Em 28/12/2026 às 16:30: "você não pode comer que funciona então
+porque meio que eu já tenho as extensões instaladas então se ele
+ganhasse suporte pra funcionar nesse estilo igual ele também aí
+daria pra só ele reutilizar as extensões que já estão instaladas".
+Ou seja: o app tem de falar a língua do Mihon e carregar as
+fontes das extensões já instaladas no celular dele, não só
+listar/instalar APKs. A 1.0.1 só listava o repo e instalava o APK;
+as instaladas apareciam como "execução não suportada".
+
+### 2. O que foi feito — runtime mínimo da ABI Tachiyomi (lib 1.6)
+- Pesquisa (código real lido, não só docs): `ExtensionLoader`
+  do Mihon (521 linhas), `KeiSource` do keiyoushi (581 linhas —
+  a classe base atual das extensões, que estende `HttpSource`),
+  os stubs 1.6 do keiyoushi (28 ficheiros), `LibConversions`
+  (275 linhas) e `AppSupport` (46 linhas), e inspeção do APK/JAR
+  real da extensão MangaDex 1.6.9 (1838 extensões no índice).
+  Descobertas que mandaram no desenho: as extensões atuais usam
+  `KeiSource` (entrada fixa `keiyoushi.source.Generated`); o
+  `init` do KeiSource substitui por reflexão o campo
+  `headers$delegate` do `HttpSource` (por isso o `headers` do
+  host TEM de ser `by lazy`); o `client` do KeiSource EXIGE os
+  interceptores `UncaughtExceptionInterceptor`,
+  `UserAgentInterceptor` e `CloudflareInterceptor` e PROÍBE
+  `IgnoreGzipInterceptor`/`BrotliInterceptor`; o keiyoushi
+  compila contra OkHttp **5.4.0** (não 5.5.1) e o Injekt é o fork
+  `com.github.null2264.injekt:injekt-core:4135455a2a` (JitPack —
+  o `injekt-api:1.0.0` do Maven Central não existe).
+- API host (`app/src/main/kotlin/eu/kanade/tachiyomi/`):
+  `Source`/`CatalogueSource`/`ConfigurableSource`/`SourceFactory`/
+  `UnmeteredSource`, `source/online/HttpSource.kt` (`headers`
+  `open` + `by lazy`, `network` por getter, `client` por omissão
+  = `network.client`), modelos `SManga`/`SChapter`/`Page`/
+  `MangasPage`/`SMangaUpdate`/`UpdateStrategy`/`Filter`/
+  `FilterList`, `network/NetworkHelper.kt` (OkHttp 5.4.0, os 3
+  interceptores obrigatórios, CookieJar em memória, cache 32 MB)
+  + `HttpException` + os 3 interceptores, `AppInfo.kt`. Sem
+  RxJava: o stub 1.6 já é suspend-first; extensões pré-1.6
+  ficam sem suporte, igual ao Mihon atual.
+- Runtime (`data/mihon/`): `ChildFirstClassLoader.kt` (subclasse
+  de `PathClassLoader` — funciona no minSdk 26; o
+  `DelegateLastClassLoader` do Mihon exige API 27 — whitelist
+  parent-first: `java.`, `kotlin.`, `android.`, `androidx.`,
+  `org.json.`, `org.jsoup.`, `okhttp3.`, `okio.`, `eu.kanade.`,
+  `uy.kohesive.injekt.`, `com.squareup.zstd.`, `org.brotli.`,
+  `com.google.gson.`); `MihonRuntime.kt` (init idempotente:
+  regista `Application`, `Json { ignoreUnknownKeys = true;
+  explicitNulls = false }` e `NetworkHelper` no Injekt);
+  `MihonExtensionLoader.kt` (descoberta por `reqFeatures` +
+  fallback por prefixo de pacote, lib 1.6, assinaturas SHA-256,
+  nsfw, instanciação `Source`/`SourceFactory`, erro por pacote
+  isolado); `MihonMangaSource.kt` (adaptador Source →
+  `MangaSource`; id de fonte `mihon:<pacote>:<id>`; Work.id
+  `<extensão>::<url remota>`; `pageHeaders()` com os headers da
+  fonte; filtro adulto por obra).
+- Integração: `ExtensionRegistry` reescrito (mapa de fontes;
+  `sourceForExtensionId`/`sourceForWork`/`sourceForChapter`;
+  `refresh()` carrega v1 + Mihon; `extensionInfos()` inclui os
+  pacotes Mihon com manifesto sintético e erro/contagem);
+  `MihonRepoIndex.kt` lê `index.min.json` E `index.json` (o repo
+  real do keiyoushi é `index.json`, com estrutura
+  `{extensionList: {extensions: [...]}}` — na 1.0.1 o repo dele
+  vinha sempre vazio por causa disto); `Sources.kt` ganha
+  `MangaSource.pageHeaders(chapter)`; o `ReaderScreen` passa os
+  headers da fonte ao Coil (sem eles, sites que exigem Referer
+  devolvem 403); a tela de Extensões mostra as Mihon na lista
+  "Instaladas" com toggle e diálogo de confiança próprio
+  ("executa código no aparelho, como no Mihon/Komikku"), e mostra
+  "Não carregou: <motivo>" em vermelho ou "N fonte(s) ativa(s)".
+- Dependências (`app/build.gradle.kts`, `settings.gradle.kts`):
+  OkHttp 5.4.0 + `okhttp-brotli`/`okhttp-zstd` 5.4.0, Jsoup
+  1.18.3, `injekt-core` fork (JitPack), `androidx.preference`
+  1.2.1, coroutines 1.11.0. Manifest: `QUERY_ALL_PACKAGES` —
+  justificação no comentário: o usuário pediu reutilizar as
+  extensões já instaladas; sem ela, no Android 11+ o
+  `getInstalledPackages` esconde pacotes; o app só usa a lista
+  para encontrar pacotes de extensão que o usuário ativar;
+  distribui-se por APK no GitHub, não pela Play Store.
+
+### 3. Segurança honesta (o mesmo que Mihon/Komikku fazem)
+- Só carrega APKs de extensões que o usuário instalou E ativou
+  com o diálogo de confiança; APKs sem assinatura não carregam;
+  extensões adultas (`nsfw=1` ou `contentWarning=2`) não
+  carregam; MIXED (ex.: o próprio MangaDex) carrega, com filtro
+  por obra (`contentRating == Adults` descartado no adaptador).
+- Não executa nada que o usuário não tenha instalado. O código
+  da extensão corre dentro do processo do app, como no Mihon —
+  sem sandbox. Isto está documentado aqui e no
+  `docs/extensions-v1.md`, não escondido.
+- Sem extensões privadas (`.ext` em `filesDir`); sem Gson.
+
+### 4. Verificação — compile-check + teste de ligação real
+- Compile-check (`~/workspace/.compile-check/check-tradutor.sh`):
+  **EXIT=0, 65 ficheiros, 0 erros, 0 warnings.** Dois erros
+  intermédios corrigidos: `getClassLoadingLock` não existe no
+  stub do android.jar (trocado por `synchronized(this)` com
+  comentário) e `Headers.toMap()` não existe no OkHttp 5.4.0
+  (é `toMultimap()` — o `toMap()` da stdlib sobre o Iterable
+  de pares é que causava o erro). O contador "erros: 0" do
+  script continua enganador (o grep `^e: ` nunca casa com o
+  formato do kotlinc) — o EXIT code é o sinal real.
+- Auditoria dos 4 padrões: `const val` só literais; nenhum
+  smart cast em propriedade delegada (`headers`/`client` `by
+  lazy` nunca sofrem smart cast); nenhuma sobrecarga com mesma
+  assinatura JVM; o único `launch` sem import de coroutines é
+  `apkPicker.launch(...)` (ActivityResultLauncher, não é
+  coroutine).
+- **Teste de ligação JVM** (`/tmp/mihon-probe/LinkTest.kt`,
+  com o dex REAL do MangaDex 1.6.9): **todos os checks
+  passaram.** 29 checks de reflexão (campo `headers$delegate`,
+  todos os membros 1.7 que o `AppSupport` verifica — `getAltTitles`,
+  `getReadingMode`, `getBanner`, `getTrackers`, `getContentRating`,
+  `getRating`, `getStats`, `getExternalLinks`, `getExtraInfo`,
+  `getLanguage`, `getOriginalLanguage`, `setGenres(List)`, campo
+  estático `DROPPED`, `getThumbnail`/`getNumber`/`getVolume`/
+  `getLanguage`/`getContentAccess`/`getNote`/`getStats`/
+  `getHasMusic` + `setScanlators(List)` no SChapter,
+  `getMusicKey` na Page, construtor Page 4-arg, construtor
+  SMangaUpdate (Function1 x3), `SManga.create()`/`SChapter.create()`);
+  `Generated.createSources()` devolveu **62 fontes** (a `en`
+  id 2499283573021220255); o `client` do KeiSource construiu-se
+  com os 3 interceptores obrigatórios + `CompressionInterceptor`;
+  `headers` com Referer `https://mangadex.org/`; `getMangaUrl`/
+  `getChapterUrl`/`getHomeUrl`/`imageRequestFor` ok. O
+  `getFilterList` do MangaDex só falha no stub Android da JVM
+  (o `getSharedPreferences` do stub lança "Stub!" — no aparelho
+  real funciona). Para o teste, o `NetworkHelper` aceita
+  `Context?` (a assinatura JVM é igual, o dex não nota).
+
+### 5. O que funciona e o que NÃO funciona nesta 1.0.2
+- Funciona: carregar fontes de extensões Mihon/Komikku lib 1.6
+  já instaladas (ex.: MangaDex em inglês); Populares, busca,
+  detalhes, capítulos e páginas dessas fontes; headers da fonte
+  nas imagens; toggle por extensão; repo Mihon com `index.json`
+  real (lista e instala APK).
+- Não funciona (honesto): fontes de anime por extensão; tela de
+  configurações da fonte (`ConfigurableSource` usa os valores
+  por omissão — a extensão pode não respeitar os filtros
+  guardados no Mihon); `CloudflareInterceptor` é pass-through
+  (sites com challenge dão 403); extensões pré-1.6 (RxJava);
+  extensões privadas (`.ext`); filtro de idioma — extensões
+  multi-idioma (MangaDex, 66 fontes) carregam TODAS as fontes e
+  o mesmo título pode repetir-se na busca (follow-up);
+  `getFilterList` com `supportsFilterFetching` não testado ao
+  vivo (o cache de filtros usa `cacheDir/source_<id>/`); só a
+  1ª página nas listas (`FIRST_PAGE = 1`).
+- **Não testado no aparelho ainda** — tudo acima é verificação
+  local (compile-check + dex real na JVM). O teste no Edge 30
+  Pro é o passo seguinte (ver secção 6).
+
+### 6. Como testar no Edge 30 Pro
+1. Instalar o APK 1.0.2 (quando o agente principal publicar).
+2. Confirmar que já tens uma extensão Mihon/Komikku instalada
+   (ex.: MangaDex) — se não tiveres, instalar pelo repo
+   keiyoushi na tela de Extensões.
+3. Abrir a tela de Extensões: a extensão Mihon aparece na lista
+   "Instaladas" com o selo Mihon. Ativar (aparece o diálogo de
+   confiança — "executa código no aparelho, como no
+   Mihon/Komikku") e confirmar que mostra "N fonte(s) ativa(s)"
+   (o MangaDex mostra 66).
+4. Explorar > Populares e buscar "one": os resultados da
+   extensão aparecem junto aos do MangaDex embutido (o mesmo
+   título pode aparecer duas vezes — limitação conhecida, ver
+   secção 5).
+5. Abrir uma obra da extensão, ver detalhes e capítulos, abrir
+   um capítulo e confirmar que as páginas carregam (headers com
+   Referer).
+6. Se uma extensão mostrar "Não carregou: <motivo>", a app não
+   quebra — as outras fontes continuam. Mandar o motivo.
+7. Desativar a extensão na tela: a fonte some da busca.
+
+### 7. Ficheiros da 1.0.2
+- Criados (`eu/kanade/tachiyomi/`): `source/model/SManga.kt`,
+  `SChapter.kt`, `Page.kt`, `MangasPage.kt`, `SMangaUpdate.kt`,
+  `UpdateStrategy.kt`, `Filter.kt`, `FilterList.kt`,
+  `source/Source.kt`, `CatalogueSource.kt`,
+  `ConfigurableSource.kt`, `SourceFactory.kt`,
+  `UnmeteredSource.kt`, `source/online/HttpSource.kt`,
+  `network/NetworkHelper.kt`, `network/HttpException.kt`,
+  `network/interceptor/UncaughtExceptionInterceptor.kt`,
+  `UserAgentInterceptor.kt`, `CloudflareInterceptor.kt`,
+  `AppInfo.kt`.
+- Criados (`data/mihon/`): `ChildFirstClassLoader.kt`,
+  `MihonRuntime.kt`, `MihonExtensionLoader.kt`,
+  `MihonMangaSource.kt`.
+- Alterados: `data/api/Sources.kt` (`pageHeaders`),
+  `data/extensions/ExtensionInfo.kt` (`mihonError`,
+  `mihonSourceCount`), `ExtensionManifest.kt` (`TYPE_MIHON`),
+  `ExtensionRegistry.kt` (reescrito), `MihonRepoIndex.kt`
+  (`index.json` + `index.min.json`), `ui/screens/ReaderScreen.kt`
+  (headers no Coil), `ui/screens/ExtensionsScreen.kt` (Mihon na
+  lista Instaladas + diálogo de confiança),
+  `AndroidManifest.xml` (`QUERY_ALL_PACKAGES`),
+  `app/build.gradle.kts` (1.0.2 / versionCode 3 + deps),
+  `settings.gradle.kts` (JitPack),
+  `~/workspace/.compile-check/check-tradutor.sh` (deps-mihon
+  primeiro, fontes `eu/`).
+- Docs: este STATUS.md (secção 1.0.2) e
+  `docs/extensions-v1.md` (secções 6–7 reescritas).
 
 ## 1.0.1 — Fix da busca/Populares vazios + repositório Mihon/Komikku (28/12/2026)
 

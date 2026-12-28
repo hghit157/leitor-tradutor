@@ -19,4 +19,16 @@ data class ExtensionInfo(
     val installed: Boolean,
     val enabled: Boolean,
     val builtIn: Boolean,
+    /**
+     * Extensões Mihon/Komikku: motivo curto quando o pacote não
+     * carregou (lib não suportada, APK sem assinatura, extensão
+     * adulta, falha ao instanciar). null quando carregou ou quando
+     * não é Mihon. A UI mostra-o na linha da extensão.
+     */
+    val mihonError: String? = null,
+    /**
+     * Extensões Mihon/Komikku: quantas fontes do pacote estão
+     * ativas (0 quando não carregou). 0 nas outras extensões.
+     */
+    val mihonSourceCount: Int = 0,
 )

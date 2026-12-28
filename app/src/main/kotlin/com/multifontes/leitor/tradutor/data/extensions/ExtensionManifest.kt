@@ -45,6 +45,14 @@ data class ExtensionManifest(
         const val TYPE_MANGA_API = "MANGA_API"
 
         /**
+         * Tipo das extensões Mihon/Komikku (1.0.2): o código da fonte
+         * corre dentro do app (runtime Tachiyomi), em vez de falar
+         * com uma API genérica por HTTP. O manifesto é sintético
+         * (ver ExtensionRegistry.mihonManifest).
+         */
+        const val TYPE_MIHON = "MIHON"
+
+        /**
          * Ação do intent-filter que a extensão declara no manifest dela
          * (num Service). O host descobre extensões com
          * PackageManager.queryIntentServices — sem QUERY_ALL_PACKAGES.

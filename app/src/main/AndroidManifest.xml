@@ -3,6 +3,16 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Extensões Mihon/Komikku (1.0.2): no Android 11+ o
+         getInstalledPackages só devolve os pacotes visíveis para o
+         app. Sem esta permissão, extensões instaladas podem não
+         aparecer na descoberta — e o usuário pediu reutilizar as
+         extensões que já tem instaladas. O app só usa a lista para
+         encontrar pacotes de extensão (eu.kanade.tachiyomi.
+         extension.*) que o usuário ativar; não lê nem envia a lista
+         de apps para lado nenhum. O app distribui-se por APK no
+         GitHub, não pela Play Store (sem revisão de política). -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Extensões v1: sem isto o Android 11+ esconde os
          Services das extensões do PackageManager — é o que permite
          descobrir extensões SEM a permissão QUERY_ALL_PACKAGES. -->

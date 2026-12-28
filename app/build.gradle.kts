@@ -14,8 +14,8 @@ android {
         applicationId = "com.multifontes.leitor.tradutor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     // Otaku Translate 1.0.0: só arm64-v8a — o APK universal (~520 MB
@@ -111,9 +111,30 @@ dependencies {
     // DataStore — preferências/ajustes (substituto do SharedPreferences).
     implementation("androidx.datastore:datastore-preferences:1.1.7")
 
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.4.0")
+    // 1.0.2 — runtime Mihon/Komikku: a versão exata contra a qual o
+    // keiyoushi compila as extensões (ver libs.versions.toml do
+    // extensions-source). O Coil 2.7.0 pedia 4.12.0 — o Gradle
+    // resolve tudo para 5.4.0; o Coil 2 usa só APIs estáveis do
+    // OkHttp (Call.Factory/Request/Response), presentes na 5.x.
+    // okhttp-brotli + okhttp-zstd: o KeiSource exige-os no cliente
+    // (CompressionInterceptor com Gzip/Deflate/Brotli/Zstd) e o
+    // cache de filtros usa com.squareup.zstd.okio.
+    implementation("com.squareup.okhttp3:okhttp-brotli:5.4.0")
+    implementation("com.squareup.okhttp3:okhttp-zstd:5.4.0")
+    // Jsoup 1.18.3: as fontes Mihon fazem parse de HTML com ele.
+    implementation("org.jsoup:jsoup:1.18.3")
+    // Injekt (fork null2264, via JitPack — ver settings.gradle.kts):
+    // a mesma versão contra a qual o keiyoushi compila as extensões.
+    // O dex lê Application/Json/NetworkHelper por Injekt.get().
+    implementation("com.github.null2264.injekt:injekt-core:4135455a2a")
+    // androidx.preference: a ConfigurableSource recebe um
+    // PreferenceScreen; a tela de configurações da fonte ainda não
+    // existe (1.0.2 usa os valores por omissão), mas a interface
+    // precisa da classe no classpath e no runtime.
+    implementation("androidx.preference:preference:1.2.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.room:room-runtime:2.7.1")
     implementation("androidx.room:room-ktx:2.7.1")
     ksp("androidx.room:room-compiler:2.7.1")
