@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Otaku Translate</string>
+
+    <!-- Navegação inferior (estilo Komikku) -->
+    <string name="nav_library">Biblioteca</string>
+    <string name="nav_updates">Atualizações</string>
+    <string name="nav_history">Histórico</string>
+    <string name="nav_explore">Explorar</string>
+    <string name="nav_more">Mais</string>
+
+    <!-- Comuns -->
+    <string name="action_back">Voltar</string>
+    <string name="action_retry">Tentar de novo</string>
+    <string name="action_close">Fechar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_save">Salvar</string>
+    <string name="loading">Carregando…</string>
+
+    <!-- Tradução no leitor -->
+    <string name="translate_page">Traduzir página</string>
+    <string name="translation">Tradução</string>
+    <string name="downloading_translation_model">A baixar modelo de tradução…</string>
+    <string name="no_text_detected">Sem texto detetado nesta página</string>
+</resources>
