@@ -2,12 +2,14 @@
 //
 // Secções: Instaladas (embutidas com selo "Embutida" + extensões com
 // toggle e Desinstalar), Repositórios (adicionar/remover; sem URL de
-// terceiros inventada — a lista começa vazia) e Instalar de ficheiro
-// (seletor de APK -> instalador do sistema via ExtensionIntents).
-// Sem download de APK por URL nesta versão: sem FileProvider no
-// manifest, um ficheiro baixado para o cache não pode ser entregue ao
-// instalador do sistema de forma segura — fica só o seletor de ficheiro.
-// O aviso de confiança aparece antes de ativar qualquer extensão de fora.
+// terceiros inventada — a lista começa vazia), Extensões do
+// repositório Mihon/Komikku (índice index.min.json do repo, com
+// botão Instalar que baixa o APK e abre o instalador do sistema
+// via FileProvider), Extensões Mihon instaladas (só listadas — a
+// execução de fontes Mihon ainda não é suportada) e Instalar de
+// ficheiro (seletor de APK -> instalador do sistema via
+// ExtensionIntents). O aviso de confiança aparece antes de ativar
+// qualquer extensão de fora.
 package com.multifontes.leitor.tradutor.ui.screens
 
 import android.net.Uri
@@ -62,6 +64,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionInfo
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionIntents
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionRepo
+import com.multifontes.leitor.tradutor.data.extensions.MihonInstalledExtension
+import com.multifontes.leitor.tradutor.data.extensions.MihonRepoEntry
 import com.multifontes.leitor.tradutor.ui.components.EmptyState
 import com.multifontes.leitor.tradutor.ui.components.ErrorState
 import com.multifontes.leitor.tradutor.ui.components.LoadingState
@@ -239,6 +243,88 @@ fun ExtensionsScreen(
                         }
                     }
 
+                    // Extensões do índice Mihon/Komikku dos repos
+                    // (index.min.json). Instalar baixa o APK e abre o
+                    // instalador do sistema — a fonte Mihon em si
+                    // ainda não é executada pelo app (ver STATUS.md).
+                    item {
+                        SectionTitle(text = "Extensões do repositório (Mihon/Komikku)")
+                        Text(
+                            text = "Do índice dos repositórios acima. " +
+                                "Instalar baixa o APK e abre o instalador " +
+                                "do sistema para confirmar.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    val repoError = currentState.repoIndexError
+                    if (repoError != null) {
+                        item {
+                            Text(
+                                text = "Não foi possível ler o índice de um " +
+                                    "repositório: $repoError",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    }
+                    if (currentState.mihonEntries.isEmpty()) {
+                        item {
+                            EmptyState(
+                                message = if (currentState.repositories.isEmpty()) {
+                                    "Adiciona um repositório para ver as extensões dele"
+                                } else {
+                                    "Nenhuma extensão encontrada nos repositórios"
+                                },
+                            )
+                        }
+                    } else {
+                        val installedPkgs = currentState.mihonInstalled
+                            .map { it.packageName }.toSet()
+                        currentState.mihonEntries.forEach { entry ->
+                            val downloading =
+                                entry.pkg in currentState.downloadingPkgs
+                            val installed = entry.pkg in installedPkgs
+                            item(key = "mihon:${entry.pkg}") {
+                                MihonEntryRow(
+                                    entry = entry,
+                                    downloading = downloading,
+                                    installed = installed,
+                                    onInstall = { viewModel.installMihon(entry) },
+                                )
+                            }
+                        }
+                    }
+
+                    // Extensões Mihon/Komikku instaladas no aparelho:
+                    // só listadas. A execução das fontes delas ainda
+                    // não é suportada — ver STATUS.md.
+                    item {
+                        SectionTitle(text = "Extensões Mihon instaladas")
+                        Text(
+                            text = "A execução de fontes Mihon ainda não é " +
+                                "suportada nesta versão — estas extensões " +
+                                "estão instaladas no aparelho, mas o app " +
+                                "ainda não carrega as fontes delas.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    if (currentState.mihonInstalled.isEmpty()) {
+                        item {
+                            EmptyState(message = "Nenhuma extensão Mihon detetada")
+                        }
+                    } else {
+                        currentState.mihonInstalled.forEach { installed ->
+                            item(key = "mihon-installed:${installed.packageName}") {
+                                MihonInstalledRow(installed = installed)
+                            }
+                        }
+                    }
+
                     item {
                         SectionTitle(text = "Instalar de ficheiro")
                         Text(
@@ -389,6 +475,102 @@ private fun ExtensionRow(
             ) {
                 Text(text = "Desinstalar")
             }
+        }
+    }
+}
+
+@Composable
+private fun MihonEntryRow(
+    entry: MihonRepoEntry,
+    downloading: Boolean,
+    installed: Boolean,
+    onInstall: () -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "${entry.lang} · v${entry.version}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (entry.sources.isNotEmpty()) {
+                        Text(
+                            text = entry.sources.joinToString(", ") { it.name },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (installed) {
+                    Text(
+                        text = "Instalada",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            if (!installed) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onInstall,
+                    enabled = !downloading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = if (downloading) "A baixar…" else "Instalar")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MihonInstalledRow(installed: MihonInstalledExtension) {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = installed.label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = installed.packageName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "v${installed.versionName} · execução não suportada",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

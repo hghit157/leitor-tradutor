@@ -29,11 +29,19 @@ import com.multifontes.leitor.tradutor.model.Chapter
 import com.multifontes.leitor.tradutor.model.SourceId
 import com.multifontes.leitor.tradutor.model.Work
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import java.net.URLEncoder
 
 @Serializable
 private data class MangaListResponse(
-    val data: List<MangaDto> = emptyList(),
+    // Lista de JsonElement (e NÃO List<MangaDto>): a API devolve
+    // null em campos que o esquema marca como anuláveis
+    // (ex.: attributes.status = null) e o kotlinx.serialization
+    // falha o parse da LISTA TODA por causa de UM item mau —
+    // foi o bug da busca/Populares vazios na 1.0.0. Cada item é
+    // decodificado à parte (ver decodeMangaList) e os maus são
+    // descartados em vez de matarem a lista.
+    val data: List<JsonElement> = emptyList(),
 )
 
 @Serializable
@@ -54,10 +62,13 @@ private data class MangaDto(
 
 @Serializable
 private data class MangaAttributes(
-    val title: Map<String, String> = emptyMap(),
-    val description: Map<String, String> = emptyMap(),
+    // Tudo anulável com default: a API devolve null em title,
+    // description e status (o esquema marca-os como anuláveis) e
+    // null explícito num campo não-anulável falha o parse todo.
+    val title: Map<String, String>? = null,
+    val description: Map<String, String>? = null,
     val tags: List<MangaTag> = emptyList(),
-    val status: String = "",
+    val status: String? = null,
 )
 
 @Serializable
@@ -67,7 +78,8 @@ private data class MangaTag(
 
 @Serializable
 private data class TagAttributes(
-    val name: Map<String, String> = emptyMap(),
+    // O nome da tag também pode vir null na API.
+    val name: Map<String, String>? = null,
 )
 
 @Serializable
@@ -83,7 +95,9 @@ private data class RelationshipAttributes(
 
 @Serializable
 private data class ChapterFeedResponse(
-    val data: List<FeedChapterDto> = emptyList(),
+    // JsonElement por item, pelo mesmo motivo do MangaListResponse:
+    // um capítulo mau não pode matar o feed todo.
+    val data: List<JsonElement> = emptyList(),
 )
 
 @Serializable
@@ -119,14 +133,12 @@ class MangaDexApi : MangaSource {
 
     override suspend fun popular(page: Int): List<Work> {
         val body = ApiClient.getJson(listUrl(page, orderFollowedCount = true))
-        return ApiClient.json.decodeFromString<MangaListResponse>(body)
-            .data.map { it.toWork() }
+        return decodeMangaList(body).map { it.toWork() }
     }
 
     override suspend fun latest(page: Int): List<Work> {
         val body = ApiClient.getJson(listUrl(page, orderFollowedCount = false))
-        return ApiClient.json.decodeFromString<MangaListResponse>(body)
-            .data.map { it.toWork() }
+        return decodeMangaList(body).map { it.toWork() }
     }
 
     override suspend fun search(query: String, page: Int): List<Work> {
@@ -135,8 +147,7 @@ class MangaDexApi : MangaSource {
         val body = ApiClient.getJson(
             listUrl(page, orderFollowedCount = true) + "&title=$encoded",
         )
-        return ApiClient.json.decodeFromString<MangaListResponse>(body)
-            .data.map { it.toWork() }
+        return decodeMangaList(body).map { it.toWork() }
     }
 
     override suspend fun details(work: Work): Pair<Work, List<Chapter>> {
@@ -149,13 +160,13 @@ class MangaDexApi : MangaSource {
             "$apiUrl/manga/$encodedId/feed?translatedLanguage[]=en" +
                 "&order[chapter]=asc&limit=500&includes[]=scanlation_group",
         )
-        val feed = ApiClient.json.decodeFromString<ChapterFeedResponse>(feedBody)
+        val feed = decodeFeed(feedBody)
         // O feed devolve uma entrada por grupo de scanlation: o mesmo
         // número de capítulo pode aparecer várias vezes. Fica só a
         // primeira ocorrência de cada número (o grupo é irrelevante
         // para o leitor — o texto é o mesmo em inglês).
         val seenNumbers = HashSet<Float>()
-        val chapters = feed.data.mapNotNull { dto ->
+        val chapters = feed.mapNotNull { dto ->
             val number = dto.attributes.chapter?.toFloatOrNull() ?: 0f
             if (!seenNumbers.add(number)) return@mapNotNull null
             Chapter(
@@ -175,9 +186,9 @@ class MangaDexApi : MangaSource {
             } ?: work.coverUrl,
             description = manga.preferredDescription(),
             genres = manga.attributes.tags.mapNotNull { tag ->
-                tag.attributes.name.preferred()
+                tag.attributes.name?.preferred()
             },
-            status = manga.attributes.status,
+            status = manga.attributes.status.orEmpty(),
             totalChapters = chapters.size,
             extraInfo = "",
         )
@@ -210,15 +221,38 @@ class MangaDexApi : MangaSource {
 
     /** Título em inglês, ou o primeiro disponível quando não há "en". */
     private fun MangaDto.preferredTitle(): String =
-        attributes.title.preferred() ?: id
+        attributes.title?.preferred() ?: id
 
     /** Sinopse em inglês, ou a primeira disponível; "" quando não há. */
     private fun MangaDto.preferredDescription(): String =
-        attributes.description.preferred().orEmpty()
+        attributes.description?.preferred().orEmpty()
 
     /** "en" primeiro; senão o primeiro valor do mapa; null se vazio. */
     private fun Map<String, String>.preferred(): String? =
         this["en"]?.ifBlank { null } ?: values.firstOrNull { it.isNotBlank() }
+
+    /** Decodifica a lista do MangaDex item a item: um item mau é
+     * descartado, não mata a lista toda (ver MangaListResponse). */
+    private fun decodeMangaList(body: String): List<MangaDto> {
+        val response = ApiClient.json.decodeFromString<MangaListResponse>(body)
+        return response.data.mapNotNull { element ->
+            // Serializer explícito (e não reified): o reified não
+            // pode ser usado dentro do lambda do runCatching.
+            runCatching {
+                ApiClient.json.decodeFromJsonElement(MangaDto.serializer(), element)
+            }.getOrNull()
+        }
+    }
+
+    /** Decodifica o feed item a item, pelo mesmo motivo. */
+    private fun decodeFeed(body: String): List<FeedChapterDto> {
+        val response = ApiClient.json.decodeFromString<ChapterFeedResponse>(body)
+        return response.data.mapNotNull { element ->
+            runCatching {
+                ApiClient.json.decodeFromJsonElement(FeedChapterDto.serializer(), element)
+            }.getOrNull()
+        }
+    }
 
     private fun MangaDto.toWork() = Work(
         id = id,
@@ -229,9 +263,9 @@ class MangaDexApi : MangaSource {
         },
         description = preferredDescription(),
         genres = attributes.tags.mapNotNull { tag ->
-            tag.attributes.name.preferred()
+            tag.attributes.name?.preferred()
         },
-        status = attributes.status,
+        status = attributes.status.orEmpty(),
         detailUrl = "$siteUrl/title/$id",
         extraInfo = "",
         isAdult = false,

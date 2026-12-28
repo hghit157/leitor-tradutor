@@ -30,8 +30,11 @@ import com.multifontes.leitor.tradutor.db.HistoryEntity
 import com.multifontes.leitor.tradutor.model.Chapter
 import com.multifontes.leitor.tradutor.model.SourceId
 import com.multifontes.leitor.tradutor.model.Work
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -263,16 +266,29 @@ class ExploreViewModel(private val repository: LibraryRepository) : ViewModel() 
     private val _results = MutableStateFlow<ListState<Work>>(ListState.Loading)
     val results: StateFlow<ListState<Work>> = _results.asStateFlow()
 
+    /** Busca em curso (para cancelar quando o texto muda). */
+    private var searchJob: Job? = null
+
     init {
         loadPopular()
     }
 
+    /**
+     * Cada tecla dispara a busca com debounce de 400 ms e cancela
+     * a anterior: sem isto, a busca de "o" podia terminar depois
+     * da de "one" e trocar o resultado final (corrida). O retry
+     * do botão usa [search], sem debounce.
+     */
     fun setQuery(value: String) {
         _query.value = value
+        searchJob?.cancel()
         if (value.isBlank()) {
             _results.value = ListState.Data(emptyList())
         } else {
-            search(value)
+            searchJob = viewModelScope.launch {
+                delay(SEARCH_DEBOUNCE_MS)
+                runSearch(value)
+            }
         }
     }
 
@@ -288,14 +304,27 @@ class ExploreViewModel(private val repository: LibraryRepository) : ViewModel() 
     }
 
     fun search(query: String) {
-        viewModelScope.launch {
-            _results.value = ListState.Loading
-            _results.value = try {
-                ListState.Data(repository.searchAllManga(query, 1))
-            } catch (e: Exception) {
-                ListState.Error(errorMessage(e))
-            }
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            runSearch(query)
         }
+    }
+
+    private suspend fun runSearch(query: String) {
+        _results.value = ListState.Loading
+        _results.value = try {
+            ListState.Data(repository.searchAllManga(query, 1))
+        } catch (e: CancellationException) {
+            // Cancelada por uma tecla nova: não é erro, não toca no estado.
+            throw e
+        } catch (e: Exception) {
+            ListState.Error(errorMessage(e))
+        }
+    }
+
+    companion object {
+        /** Espera entre a última tecla e a busca (ms). */
+        const val SEARCH_DEBOUNCE_MS = 400L
     }
 }
 

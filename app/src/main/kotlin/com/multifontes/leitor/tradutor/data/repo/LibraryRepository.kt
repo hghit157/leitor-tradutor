@@ -112,25 +112,36 @@ class LibraryRepository(private val dao: LibraryDao) {
 
     /**
      * Busca global: o mesmo que [searchManga] — agrega TODAS as fontes
-     * de mangá ativas, incluindo extensões, com try/catch por fonte.
-     * Ponto de entrada nomeado para a UI.
+     * de mangá ativas, incluindo extensões. O erro da fonte embutida
+     * sobe para a UI (ver [aggregateManga]); só as extensões têm
+     * try/catch por fonte. Ponto de entrada nomeado para a UI.
      */
     suspend fun searchAllManga(query: String, page: Int): List<Work> =
         searchManga(query, page)
 
     /**
      * Agrega uma chamada de lista por TODAS as fontes de mangá
-     * ativas (embutidas primeiro, extensões depois), com try/catch
-     * POR FONTE — uma extensão má (ou uma embutida fora do ar) não
-     * mata a busca das outras. Deduplica por workKey e descarta
-     * obras adultas.
+     * ativas (embutidas primeiro, extensões depois).
+     * A fonte EMBUTIDA (MangaDex) NÃO tem o erro engolido: se ela
+     * falhar, a exceção sobe e a UI mostra o erro real com
+     * "tentar de novo" — nunca uma lista vazia a fingir que não
+     * há resultados (foi o bug da busca/Populares vazios na 1.0.0:
+     * o parse falhava, o try/catch engolia e a tela dizia
+     * "Nada encontrado"). Só as EXTENSÕES mantêm o try/catch por
+     * fonte — uma extensão má não mata a busca das outras.
+     * Deduplica por workKey e descarta obras adultas.
      */
     private suspend fun aggregateManga(
         call: suspend (MangaSource) -> List<Work>,
     ): List<Work> {
         val works = mutableListOf<Work>()
         for (source in ExtensionRegistry.activeMangaSources()) {
-            val result = runCatching { call(source) }.getOrDefault(emptyList())
+            val result = if (source in Sources.mangaSources) {
+                // Embutida: o erro sobe para a UI.
+                call(source)
+            } else {
+                runCatching { call(source) }.getOrDefault(emptyList())
+            }
             works += result
         }
         val seen = HashSet<String>()

@@ -28,5 +28,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Instalar extensões Mihon a partir do repositório: o APK
+             baixado vai para o cache e o instalador do sistema
+             recebe-o por content:// via FileProvider (um Uri file://
+             não passa no instalador a partir do Android 7). Ver
+             res/xml/file_paths.xml (cache-path "mihon-extensions"). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

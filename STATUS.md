@@ -1,3 +1,181 @@
+# STATUS — Otaku Translate 1.0.1
+
+## 1.0.1 — Fix da busca/Populares vazios + repositório Mihon/Komikku (28/12/2026)
+
+Versão **1.0.1 / versionCode 2**. **NADA publicado no GitHub —
+fix pronto localmente; a publicação fica para o agente
+principal.** Otaku Life normal e Otaku Life Teste intocados.
+
+### 1. Bug da busca/Populares vazios — causa encontrada (com prova)
+- Sintoma do usuário (28/12/2026, prints): Explorar > buscar
+  "one" mostra "Nada encontrado para \"one\""; com a busca limpa,
+  os Populares também ficam vazios. A API devolve resultados ao
+  vivo (o agente principal verificou o GET com `title=one`).
+- Causa real: o parse da resposta do MangaDex. Os DTOs declaravam
+  `title`, `description`, `status` (e o `name` das tags) como
+  não-anuláveis, mas a API devolve `null` explícito nesses campos
+  (o esquema marca-os como anuláveis). No kotlinx.serialization,
+  um `null` explícito num campo não-anulável falha o parse da
+  LISTA TODA — e bastava UM item mau entre os 20 para a busca e
+  os Populares virem vazios. Prova local (teste com kotlinc +
+  serialization 1.6.2, `/tmp/deser-test/Test.kt`): baseline OK;
+  `status: null` → FAIL ("Expected string literal but 'null'
+  literal was found at path: $.data[0].attributes.status");
+  `description: null` → FAIL; `title: null` → FAIL; nome da tag
+  `null` → FAIL; e "um item mau mata a lista" confirmado (o 2º
+  item com `status: null` falha a lista toda).
+- Agravante: o `aggregateManga` do `LibraryRepository` fazia
+  try/catch POR FONTE com `getOrDefault(emptyList())` — o erro
+  de parse era engolido e a UI mostrava "Nada encontrado" em vez
+  do erro real. E o `ExploreViewModel.setQuery()` disparava uma
+  busca por tecla, sem debounce nem cancelamento — corridas
+  podiam trocar o resultado final.
+- Fix (`data/api/MangaDexApi.kt`): campos anuláveis com default
+  (`title`/`description`/`status`/`name` da tag passam a
+  `Map?`/`String?` com null tratado como vazio; título sem texto
+  cai para o id); e a lista e o feed passam a ser decodificados
+  item a item (`List<JsonElement>` + `decodeFromJsonElement` com
+  serializer explícito + `runCatching` por item — um item mau é
+  descartado, não mata a lista). Prova local do fix
+  (`/tmp/deser-test/Test2.kt`): todos os variantes passam —
+  `status: null`, `description: null`, `title: null`, nome da tag
+  `null`, lista mista (2 itens mantidos) e todos os campos null
+  (título cai para o id). Detalhe: o `decodeFromJsonElement`
+  reified NÃO compila dentro do lambda do `runCatching` — usa-se
+  o serializer explícito (`MangaDto.serializer()`).
+- Fix (`data/repo/LibraryRepository.kt`): a fonte EMBUTIDA
+  (MangaDex) NÃO tem mais o erro engolido — se ela falhar, a
+  exceção sobe e a UI mostra o erro real com "Tentar de novo"
+  (a tela já tinha o estado de erro com retry; só nunca chegava
+  lá). Só as EXTENSÕES mantêm o try/catch por fonte.
+- Fix (`ui/viewmodel/ViewModels.kt` — `ExploreViewModel`):
+  debounce de 400 ms (`SEARCH_DEBOUNCE_MS`) e cancelamento da
+  busca anterior (`searchJob: Job?`); `CancellationException`
+  volta a ser lançada, não vira erro na tela. O retry do botão
+  continua sem debounce.
+- Mitigação (`data/api/ApiClient.kt`): erro transitório (429,
+  5xx, falha de rede) tem UMA repetição após 1 s; 403 do
+  Cloudflare e outros 4xx não repetem.
+- O que NÃO foi a causa: a URL da busca estava certa e a API
+  responde ok; o filtro `isAdult`, a dedup por workKey e o
+  `preferredTitle` não descartam resultados (verificado por
+  leitura — `isAdult=false` sempre no MangaDex, dedup por chave
+  única, título cai para o id quando não há "en").
+
+### 2. Repositório Mihon/Komikku — lista e instala, sem executar
+- Pedido dele em 28/12/2026: fazer o repositório do Komikku
+  funcionar no app. Ele já tinha adicionado o repo do keiyoushi
+  (`https://github.com/keiyoushi/extensions/raw/repo/index.pb`).
+- O que funciona nesta 1.0.1:
+  - `data/extensions/MihonRepoIndex.kt`: normaliza a URL colada
+    (`github.com/.../raw` e `/blob` → `raw.githubusercontent.com`;
+    `index.pb` → `index.min.json`; raiz do repo → tenta
+    `/index.min.json` e `/repo/index.min.json`) e lê o
+    `index.min.json` (array: name, pkg, apk, lang, code, version,
+    nsfw, sources[]); resolve a URL do APK contra a pasta do
+    índice; filtra `nsfw=1`.
+  - `data/extensions/MihonRepoInstaller.kt`: baixa o APK para o
+    cache (`mihon-extensions/`) e abre o instalador do sistema
+    com Uri `content://` via FileProvider (declarado no
+    `AndroidManifest.xml` + `res/xml/file_paths.xml`; o usuário
+    confirma a instalação no sistema).
+  - `data/extensions/MihonExtensionDiscovery.kt`: lista as
+    extensões Mihon/Komikku instaladas (pacotes
+    `eu.kanade.tachiyomi.extension.*`) com nome, pacote e versão.
+  - Tela de Extensões: secção "Extensões do repositório
+    (Mihon/Komikku)" com botão Instalar ("A baixar…" enquanto
+    baixa; "Instalada" quando o pacote já está instalado) e
+    secção "Extensões Mihon instaladas".
+  - `ExtensionsViewModel`: lê os índices no `refresh()` (um repo
+    mau não quebra a tela — o erro fica no `repoIndexError`) e
+    `installMihon(entry)`.
+- O que NÃO funciona (honesto): executar as fontes das extensões
+  Mihon/Komikku. O formato Mihon mete o código da fonte dentro do
+  APK (classe fonte por DexClassLoader, API Tachiyomi/Mihon com
+  OkHttp/RxJava/Jsoup) — carregar isso exigiria um runtime com a
+  ABI do Tachiyomi mais RxJava e Jsoup, e executar código de
+  terceiros sem sandbox. Nada disso existe neste app: as
+  extensões instaladas aparecem como "execução não suportada" e
+  não entram na Buscar/Biblioteca. Falta para isso: runtime
+  mínimo da ABI Tachiyomi (stubs `Source`/`HttpSource`, RxJava,
+  Jsoup), DexClassLoader com verificação de assinatura, e teste
+  ao vivo com extensões reais.
+- Descoberta limitada: no Android 11+, sem `QUERY_ALL_PACKAGES`
+  (que este app NÃO pede), o `getInstalledPackages` pode não ver
+  extensões instaladas — a lista pode vir incompleta. Decisão por
+  tomar com o usuário antes de pedir essa permissão.
+- Sistema v1 próprio e MangaDex embutido intocados no
+  comportamento (só o erro da embutida passou a subir — ver
+  secção 1). Contrato atualizado em `docs/extensions-v1.md`
+  (secção 6).
+
+### Verificação (28/12/2026)
+- **Compile-check local: EXIT=0, 0 erros** (`~/workspace/.compile-check/check-tradutor.sh`,
+  41 ficheiros não-Compose). O harness ganhou o
+  `androidx.core:core:1.16.0` (AAR do Google Maven, classes.jar
+  extraído para `out-tradutor/jars/core/`) porque o
+  `MihonRepoInstaller` usa o FileProvider — sem ele o check
+  falhava com `unresolved reference 'FileProvider'`. O check
+  também apanhou 1 erro real meu no `ApiClient` (`while (true)`
+  como última expressão do `withContext` — reescrito com
+  variável de resultado). 1 aviso só do harness (stub do
+  `android.jar` marca `PackageInfo.versionName` como não-anulável
+  — no SDK real é anulável; o `.orEmpty()` fica e é seguro).
+- **Auditoria dos 4 padrões (todo o projeto, por grep + leitura):**
+  (a) `const val` só literais (novos: `MAX_ATTEMPTS = 2`,
+  `RETRY_DELAY_MS = 1000L`, `SEARCH_DEBOUNCE_MS = 400L`,
+  `EXTENSION_PACKAGE_PREFIX` literal); (b) sem smart cast em
+  propriedade delegada — o `ExploreViewModel` usa `searchJob`
+  (var normal, não delegada) e a tela captura `val currentState`
+  antes do `when`; (c) sem choque de assinatura JVM (só
+  interface + `override`); (d) nenhum `launch` sem o import
+  `kotlinx.coroutines.launch` (o único `launch` da
+  `ExtensionsScreen` é `apkPicker.launch(...)`, do seletor de
+  ficheiros — não é coroutine).
+- **Compose e manifest só no GitHub Actions:** o check local não
+  cobre `ui/screens/` (secções Mihon da `ExtensionsScreen`),
+  `AndroidManifest.xml` (FileProvider) nem `res/xml/file_paths.xml`.
+  Risco que só o Actions valida: o provider declarado e o XML de
+  caminhos.
+
+### Ficheiros da 1.0.1
+- Alterados: `data/api/MangaDexApi.kt` (DTOs anuláveis + decode
+  item a item), `data/api/ApiClient.kt` (retry transitório),
+  `data/repo/LibraryRepository.kt` (erro da embutida sobe),
+  `ui/viewmodel/ViewModels.kt` (debounce/cancelamento),
+  `ui/viewmodel/ExtensionsViewModel.kt` (índices Mihon +
+  instalar), `ui/screens/ExtensionsScreen.kt` (secções Mihon),
+  `data/extensions/ExtensionIntents.kt` (só o comentário do
+  FileProvider), `app/build.gradle.kts` (1.0.1 / versionCode 2),
+  `AndroidManifest.xml` (FileProvider),
+  `docs/extensions-v1.md` (secção 6), `STATUS.md` (este ficheiro),
+  `.compile-check/check-tradutor.sh` (core no classpath).
+- Novos: `data/extensions/MihonRepoIndex.kt`,
+  `data/extensions/MihonExtensionDiscovery.kt`,
+  `data/extensions/MihonRepoInstaller.kt`,
+  `app/src/main/res/xml/file_paths.xml`.
+- Teste do `Test.kt`/`Test2.kt` ficou em `/tmp/deser-test/` (não
+  entra no projeto).
+
+### Teste no aparelho (Edge 30 Pro) — passo a passo
+1. **Busca e Populares (fix):** Explorar > os Populares têm de
+   aparecer (antes ficavam vazios). Pesquisar "one" — têm de
+   aparecer resultados (ex.: Solo Leveling), não "Nada
+   encontrado". Escrever letra a letra ("o", "on", "one") — o
+   resultado final tem de ser o de "one", não o de uma tecla
+   anterior. Sem rede, a tela mostra erro com "Tentar de novo"
+   (não lista vazia).
+2. **Repo Mihon:** Mais > Extensões — o repo do keiyoushi já
+   está na lista (ele adicionou). A secção "Extensões do
+   repositório" tem de listar as extensões (nome, idioma,
+   versão). Escolher uma (ex.: MangaDex) e tocar "Instalar" —
+   baixa o APK e abre o instalador do sistema; confirmar lá.
+   Depois de instalar, "Extensões Mihon instaladas" mostra-a
+   com "execução não suportada" — as fontes dela NÃO aparecem
+   na Buscar (é o comportamento esperado nesta versão).
+3. **Nada partido:** Biblioteca, Detalhes, Leitor + tradução e
+   extensões v1 continuam como na 1.0.0.
+
 # STATUS — Otaku Translate 1.0.0
 
 ## 1.0.0 — Leitor de mangá com tradução por IA em tempo real (28/12/2026)

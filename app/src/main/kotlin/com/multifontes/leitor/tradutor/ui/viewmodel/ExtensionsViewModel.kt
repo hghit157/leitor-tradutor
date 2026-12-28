@@ -24,6 +24,11 @@ import com.multifontes.leitor.tradutor.data.extensions.ExtensionInfo
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionRegistry
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionRepo
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionStore
+import com.multifontes.leitor.tradutor.data.extensions.MihonExtensionDiscovery
+import com.multifontes.leitor.tradutor.data.extensions.MihonInstalledExtension
+import com.multifontes.leitor.tradutor.data.extensions.MihonRepoEntry
+import com.multifontes.leitor.tradutor.data.extensions.MihonRepoIndex
+import com.multifontes.leitor.tradutor.data.extensions.MihonRepoInstaller
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +43,14 @@ sealed interface ExtensionsState {
     data class Data(
         val extensions: List<ExtensionInfo>,
         val repositories: List<ExtensionRepo>,
+        /** Extensões listadas nos índices Mihon/Komikku dos repos. */
+        val mihonEntries: List<MihonRepoEntry> = emptyList(),
+        /** Extensões Mihon/Komikku instaladas no aparelho (só listadas). */
+        val mihonInstalled: List<MihonInstalledExtension> = emptyList(),
+        /** pkgs Mihon com download do APK em curso. */
+        val downloadingPkgs: Set<String> = emptySet(),
+        /** Erro ao ler um índice de repo (não quebra a tela). */
+        val repoIndexError: String? = null,
     ) : ExtensionsState
     data class Error(val message: String) : ExtensionsState
 }
@@ -76,11 +89,92 @@ class ExtensionsViewModel(context: Context) : ViewModel() {
                 val repos = runCatching {
                     store?.reposFlow?.first().orEmpty()
                 }.getOrDefault(emptyList())
-                ExtensionsState.Data(infos, repos)
+                // Índices Mihon/Komikku dos repos: um repo mau não
+                // quebra a tela — o erro fica no repoIndexError e as
+                // entradas dos repos bons continuam a aparecer.
+                val mihonResult = withContext(Dispatchers.IO) {
+                    loadMihonRepos(repos)
+                }
+                val installed = runCatching {
+                    MihonExtensionDiscovery.discoverInstalled(appContext)
+                }.getOrDefault(emptyList())
+                ExtensionsState.Data(
+                    extensions = infos,
+                    repositories = repos,
+                    mihonEntries = mihonResult.first,
+                    mihonInstalled = installed,
+                    repoIndexError = mihonResult.second,
+                )
             } catch (e: Exception) {
                 ExtensionsState.Error(errorMessage(e))
             }
         }
+    }
+
+    /**
+     * Lê o índice Mihon/Komikku de cada repo e junta as entradas
+     * (deduplica por pkg, fica a versão mais alta). Devolve
+     * (entradas, erro do primeiro repo que falhou ou null).
+     */
+    private suspend fun loadMihonRepos(
+        repos: List<ExtensionRepo>,
+    ): Pair<List<MihonRepoEntry>, String?> {
+        val byPkg = LinkedHashMap<String, MihonRepoEntry>()
+        var firstError: String? = null
+        for (repo in repos) {
+            try {
+                val entries = MihonRepoIndex.fetchRepoIndex(repo.url)
+                for (entry in entries) {
+                    val current = byPkg[entry.pkg]
+                    if (current == null || entry.code > current.code) {
+                        byPkg[entry.pkg] = entry
+                    }
+                }
+            } catch (e: Exception) {
+                if (firstError == null) firstError = errorMessage(e)
+            }
+        }
+        return byPkg.values.sortedBy { it.name.lowercase() } to firstError
+    }
+
+    /**
+     * Instala uma extensão Mihon/Komikku do repositório: baixa o APK
+     * para o cache e abre o instalador do sistema — o usuário
+     * confirma lá. Depois de instalar, o refresh mostra-a em
+     * "Mihon instaladas" quando o sistema a torna visível.
+     */
+    fun installMihon(entry: MihonRepoEntry) {
+        val apkUrl = entry.apkUrl
+        if (apkUrl.isBlank()) {
+            _message.value = "Sem URL de APK para ${entry.name}."
+            return
+        }
+        viewModelScope.launch {
+            updateData { data ->
+                data.copy(downloadingPkgs = data.downloadingPkgs + entry.pkg)
+            }
+            try {
+                val apkFile = withContext(Dispatchers.IO) {
+                    MihonRepoInstaller.downloadApk(appContext, apkUrl, entry.pkg)
+                }
+                appContext.startActivity(
+                    MihonRepoInstaller.installIntent(appContext, apkFile),
+                )
+                _message.value = "Instalador aberto — confirma a instalação de ${entry.name}."
+            } catch (e: Exception) {
+                _message.value = "Falha ao baixar ${entry.name}: ${errorMessage(e)}"
+            } finally {
+                updateData { data ->
+                    data.copy(downloadingPkgs = data.downloadingPkgs - entry.pkg)
+                }
+            }
+        }
+    }
+
+    /** Aplica uma mudança ao estado Data atual, sem tocar no resto. */
+    private fun updateData(transform: (ExtensionsState.Data) -> ExtensionsState.Data) {
+        val current = _state.value
+        if (current is ExtensionsState.Data) _state.value = transform(current)
     }
 
     /**

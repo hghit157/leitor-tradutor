@@ -11,6 +11,7 @@
 package com.multifontes.leitor.tradutor.data.api
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
@@ -33,6 +34,15 @@ object ApiClient {
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
+    /** Tentativas por GET (1 inicial + 1 repetição de erro transitório). */
+    private const val MAX_ATTEMPTS = 2
+
+    /** Espera entre a tentativa e a repetição (ms). */
+    private const val RETRY_DELAY_MS = 1000L
+
+    /** Códigos HTTP que valem uma repetição. */
+    private val TRANSIENT_HTTP_CODES = listOf(429, 500, 502, 503, 504)
+
     /** GET simples; lança Exception em HTTP de erro (a UI mostra "tentar de novo"). */
     suspend fun getJson(url: String): String = getText(
         url = url,
@@ -42,20 +52,47 @@ object ApiClient {
     /**
      * GET com cabeçalhos extra (Referer/Origin quando a fonte exige).
      * Lança Exception em HTTP de erro — nunca devolve corpo vazio disfarçado.
+     * Erro transitório (429 rate limit, 5xx ou falha de rede) tem UMA
+     * repetição após 1 s — a rede do telemóvel falha às vezes e não
+     * vale mostrar erro por um soluço. 403 do Cloudflare e 4xx não
+     * repetem: repetir não ia resolver nada.
      */
     suspend fun getText(url: String, extraHeaders: Map<String, String> = emptyMap()): String =
         withContext(Dispatchers.IO) {
-            val builder = Request.Builder()
-                .url(url)
-                .header("User-Agent", USER_AGENT)
-            for ((name, value) in extraHeaders) {
-                builder.header(name, value)
+            var attempt = 0
+            var result: String? = null
+            while (result == null) {
+                try {
+                    result = executeGet(url, extraHeaders)
+                } catch (e: Exception) {
+                    attempt++
+                    if (attempt >= MAX_ATTEMPTS || !isTransientError(e)) throw e
+                    delay(RETRY_DELAY_MS)
+                }
             }
-            client.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) throw Exception("HTTP ${response.code} em $url")
-                response.body?.string().orEmpty()
-            }
+            result
         }
+
+    /** Uma tentativa de GET; lança Exception em HTTP de erro. */
+    private fun executeGet(url: String, extraHeaders: Map<String, String>): String {
+        val builder = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+        for ((name, value) in extraHeaders) {
+            builder.header(name, value)
+        }
+        client.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) throw Exception("HTTP ${response.code} em $url")
+            return response.body?.string().orEmpty()
+        }
+    }
+
+    /** true para 429/5xx e falhas de rede (IOException) — vale repetir. */
+    private fun isTransientError(e: Exception): Boolean {
+        if (e is java.io.IOException) return true
+        val message = e.message.orEmpty()
+        return TRANSIENT_HTTP_CODES.any { code -> message.startsWith("HTTP $code ") }
+    }
 
     /** "2026-05-25T08:30:53.861-03:00" -> millis; 0 se vazio/inválido. */
     fun parseIsoOffsetDateTime(raw: String?): Long {

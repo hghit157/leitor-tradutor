@@ -1,10 +1,20 @@
-# Extensões v1 — Otaku Translate 1.0.0
+# Extensões v1 — Otaku Translate 1.0.1
 
 Formato PRÓPRIO do Otaku Translate. **Não é compatível com o
 extensions-lib do Mihon/Tachiyomi nem com extensões do Komikku**:
 o host nunca executa código da extensão. A extensão é um APK
 instalado que só DECLARA uma fonte de API genérica; o host lê a
 declaração e fala com a API por HTTP, com o seu próprio OkHttp.
+
+**1.0.1 — repositórios Mihon/Komikku:** a tela de Extensões lê o
+índice `index.min.json` dos repositórios adicionados, lista as
+extensões do repo (nome, idioma, versão) e instala o APK (baixa
+e abre o instalador do sistema via FileProvider). As extensões
+Mihon instaladas são só LISTADAS — a execução das fontes delas
+ainda não existe (ver secção 6). A URL colada pelo usuário
+(`github.com/.../raw/...`) é convertida para
+`raw.githubusercontent.com` e `index.pb` para `index.min.json`
+automaticamente (ver `MihonRepoIndex`).
 
 ## O que a v1 faz — e o que não faz
 
@@ -14,8 +24,10 @@ fontes ativas junto à embutida (MangaDex, em inglês).
 
 Não faz: executar código da extensão (sem ClassLoader, sem
 extensions-lib); fontes de anime por extensão; download de extensão
-a partir de repositório (a lista de repositórios é só guardada, a
-instalação é manual pelo instalador do sistema); login, token ou
+a partir de repositório **no formato próprio v1** (a lista de
+repositórios v1 é só guardada, a instalação é manual pelo
+instalador do sistema — o download por URL existe só para os
+repositórios Mihon/Komikku, ver secção 6); login, token ou
 qualquer credencial na extensão; conteúdo +18 (filtrado no host,
 a extensão não consegue contornar).
 
@@ -106,9 +118,11 @@ Notas:
   `false` e sirva +18 na mesma está a violar o contrato; o host não
   tem como detetar isso sem ler o conteúdo.
 - Campos desconhecidos são ignorados (`ignoreUnknownKeys = true`).
-- Falha de rede/HTTP nas listas devolve lista vazia no host; em
-  detalhes/páginas, erro com retry. O host usa o mesmo User-Agent
-  de navegador das fontes embutidas.
+- Falha de rede/HTTP nas listas de EXTENSÃO devolve lista vazia
+  no host; na fonte EMBUTIDA (MangaDex) o erro sobe para a UI com
+  retry (1.0.1 — nunca lista vazia a fingir que não há resultados).
+  Em detalhes/páginas, erro com retry. O host usa o mesmo
+  User-Agent de navegador das fontes embutidas.
 
 ## 3. Como testar (sem APK de exemplo publicado)
 
@@ -149,9 +163,9 @@ base e os endpoints é pesquisa, não código desta v1.
 - Descoberta depende dos meta-data chegarem com `GET_META_DATA`;
   se uma ROM não os devolver, a extensão não aparece (o host não
   inventa manifesto).
-- Sem FileProvider: instalar é a partir de um Uri `content://`
-  (ex. do seletor de ficheiros do sistema). Instalar a partir de
-  um ficheiro interno do app exige declarar o FileProvider.
+- FileProvider configurado na 1.0.1 (manifest + `res/xml/file_paths.xml`):
+  instalar a partir de um ficheiro interno do app já funciona
+  (APKs Mihon baixadas do repositório).
 - `textContent` (capítulos de novel só-texto) não existe nas
   extensões v1; capítulos de texto caem para `pages()` (lista
   vazia = sem conteúdo).
@@ -160,3 +174,27 @@ base e os endpoints é pesquisa, não código desta v1.
 - O mapa de fontes ativas vive em memória: a UI tem de chamar
   `ExtensionRegistry.refresh(context)` ao arrancar e após
   ativar/desativar/instalar/desinstalar.
+
+## 6. Repositórios Mihon/Komikku (1.0.1) — lista e instala, sem executar
+
+O que funciona: adicionar o repo (ex. keiyoushi,
+`https://github.com/keiyoushi/extensions/raw/repo/index.pb`),
+ler o `index.min.json` (a URL é normalizada para
+`raw.githubusercontent.com/.../repo/index.min.json`), listar as
+extensões (nome, idioma, versão, fontes) e instalar — o APK baixa
+para o cache e o instalador do sistema abre para confirmar.
+
+O que NÃO funciona (honesto): executar as fontes das extensões
+Mihon/Komikku instaladas. O formato Mihon mete o código da fonte
+dentro do APK — carregar isso exigiria um runtime com a ABI do
+Tachiyomi (`Source`/`HttpSource`, RxJava, Jsoup) mais
+DexClassLoader, e executar código de terceiros sem sandbox. Nada
+disso existe neste app: as extensões instaladas aparecem na tela
+como "execução não suportada" e não entram na Buscar/Biblioteca.
+
+Descoberta das instaladas: `MihonExtensionDiscovery` lista os
+pacotes `eu.kanade.tachiyomi.extension.*` visíveis para o app. No
+Android 11+, sem `QUERY_ALL_PACKAGES` (que este app NÃO pede),
+a lista pode vir incompleta — decisão por tomar com o usuário
+antes de pedir essa permissão. Entradas `nsfw=1` do índice são
+filtradas (nada de +18).

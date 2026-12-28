@@ -6,14 +6,12 @@
 // pacote). O utilizador confirma tudo no sistema; o host só abre
 // a tela certa.
 //
-// LIMITAÇÃO DOCUMENTADA: o FileProvider NÃO está configurado nesta
-// v1. Um Uri `file://` não passa no instalador a partir do Android
-// 7; a UI deve entregar aqui um Uri `content://` — na prática, o
-// Uri devolvido pelo seletor de ficheiros do sistema
-// (ACTION_GET_CONTENT / Storage Access Framework) quando o
-// utilizador escolhe o APK. Se um dia for preciso instalar a
-// partir de um ficheiro interno do app, é preciso declarar o
-// FileProvider no manifest e trocar o Uri — ver docs/extensions-v1.md.
+// LIMITAÇÃO RESOLVIDA na 1.0.1: o FileProvider ESTÁ configurado
+// (AndroidManifest + res/xml/file_paths.xml). Um ficheiro baixado
+// para o cache (ex. APK de extensão Mihon) é entregue ao
+// instalador por content:// via MihonRepoInstaller.installIntent.
+// O Uri do seletor de ficheiros do sistema (ACTION_GET_CONTENT /
+// Storage Access Framework) continua a funcionar aqui.
 package com.multifontes.leitor.tradutor.data.extensions
 
 import android.content.Intent

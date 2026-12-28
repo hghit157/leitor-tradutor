@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider do Otaku Translate: só o cache das extensões
+     Mihon baixadas do repositório (ver MihonRepoInstaller). -->
+<paths>
+    <cache-path name="mihon-extensions" path="mihon-extensions/" />
+</paths>
