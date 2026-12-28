@@ -71,7 +71,17 @@ object ApiClient {
                         "(Wi-Fi ou dados móveis).",
                 )
             }
-            throw IllegalStateException("O servidor devolveu uma página HTML em vez de JSON em $url")
+            // 1.0.4: o HTML que o usuário viu na 1.0.3 (print 28/12 às
+            // 19:36) caiu NESTE ramo — a deteção de Cloudflare não o
+            // reconheceu, e a mensagem não trazia nenhuma instrução.
+            // Qualquer HTML em vez de JSON na API é bloqueio de rede:
+            // a instrução do resolvedor vai também aqui.
+            throw IllegalStateException(
+                "O servidor devolveu uma página HTML em vez de JSON em $url. " +
+                    "Vai em Mais > Resolver Cloudflare, resolve o desafio " +
+                    "e tenta de novo. Se não resultar, tenta outra rede " +
+                    "(Wi-Fi ou dados móveis).",
+            )
         }
         return body
     }

@@ -80,7 +80,7 @@ object MihonExtensionLoader {
     private const val METADATA_NSFW = "tachiyomi.extension.nsfw"
 
     /** Única versão da lib suportada — igual ao Mihon atual. */
-    const val SUPPORTED_LIB_VERSION = 1.6
+    const val SUPPORTED_LIB_VERSION = 1.6f
 
     @Suppress("DEPRECATION")
     private fun packageFlags(): Int {
@@ -175,9 +175,16 @@ object MihonExtensionLoader {
                 ?: return base.copy(error = "Sem application info")
             val meta = appInfo.metaData
                 ?: return base.copy(error = "Sem meta-data da extensão")
+            // 1.0.4: a lib vem como float32 no meta-data. 1.6f convertido
+            // a Double é 1.600000023841858, e a comparação exata com 1.6
+            // (Double) falhava para TODAS as extensões instaladas.
+            // Compara como Float, com tolerância — aceita 1.6.x e
+            // recusa 1.5/1.7. O erro mostra "1.6", não o artefacto.
             val libVersion = meta.getFloat(METADATA_EXTENSION_LIB, 0f)
-                .takeUnless { it == 0f }?.toDouble()
-            if (libVersion == null || libVersion != SUPPORTED_LIB_VERSION) {
+                .takeUnless { it == 0f }
+            if (libVersion == null ||
+                kotlin.math.abs(libVersion - SUPPORTED_LIB_VERSION) >= 0.01f
+            ) {
                 return base.copy(
                     error = "Lib ${libVersion ?: "?"} não suportada (só 1.6)",
                 )

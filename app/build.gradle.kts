@@ -21,8 +21,8 @@ android {
         applicationId = "com.multifontes.leitor.tradutor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
     }
 
     // Otaku Translate 1.0.0: só arm64-v8a — o APK universal (~520 MB

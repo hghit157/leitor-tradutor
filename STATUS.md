@@ -1,4 +1,73 @@
-# STATUS — Otaku Translate 1.0.3
+# STATUS — Otaku Translate 1.0.4
+
+## 1.0.4 — fix lib Mihon 1.6 rejeitada + instrução Cloudflare no erro genérico (28/12/2026)
+
+Versão **1.0.4 / versionCode 5**. **NADA publicado no GitHub —
+fix pronto localmente; a publicação fica para o agente
+principal.** Otaku Life normal e Otaku Life Teste intocados.
+
+### 1. Bug da 1.0.3 — "Lib 1.600000023841858 não suportada (só 1.6)"
+- Achado do usuário testando a 1.0.3 no Edge 30 Pro (print 28/12 às
+  19:36, tela Extensões): as extensões Mihon instaladas agora SÃO
+  detetadas, mas TODAS falham com "Não carregou: Lib
+  1.600000023841858 não suportada (só 1.6)" — Argos Scan 1.6.30,
+  Comikey 1.6.15, MultiFontes 1.6.5.
+- Causa: `MihonExtensionLoader` lia a lib com
+  `meta.getFloat(...)` (float32) e convertia a Double para comparar
+  com `1.6` (Double). 1.6 em float32 é 1.600000023841858 em Double,
+  e a comparação exata falhava sempre.
+- Fix (`data/mihon/MihonExtensionLoader.kt`): `SUPPORTED_LIB_VERSION`
+  passou a `1.6f` (Float) e a comparação usa tolerância —
+  `abs(lib - 1.6f) < 0.01f` aceita 1.6.x e recusa 1.5/1.7. O erro
+  mostra "1.6", não o artefacto.
+- Prova com teste JVM (`/tmp/libver-test/Test.kt`, kotlinc do
+  harness): `1.6f.toDouble()` = 1.600000023841858; a comparação
+  velha rejeita 1.6 (bug reproduzido); a nova aceita 1.6, 1.59 e
+  1.61 e recusa 1.5, 1.7 e 2.0 — TODOS OK.
+- Bloqueio de extensões adultas NÃO mexido: HipercooL e Hunters
+  Scans continuam "Extensão adulta — bloqueada" (nada +18 no app,
+  por decisão do usuário).
+
+### 2. Erro da busca na 1.0.3 — instrução Cloudflare em falta
+- O print dele (28/12 às 19:36) mostra: "A busca falhou: O
+  servidor devolveu uma página HTML em vez de JSON em
+  https://api.mangadex.org/manga?..." — SEM a instrução de ir em
+  Mais > Resolver Cloudflare. Ou seja, esse HTML caiu no ramo
+  genérico do `ApiClient.getJson` (a deteção de Cloudflare não o
+  reconheceu), e a mensagem não dizia o que fazer.
+- Fix (`data/api/ApiClient.kt`): a mensagem genérica de HTML em
+  vez de JSON agora inclui a mesma instrução — "Vai em Mais >
+  Resolver Cloudflare, resolve o desafio e tenta de novo. Se não
+  resultar, tenta outra rede (Wi-Fi ou dados móveis)." O resolvedor
+  em si não mudou nesta volta.
+
+### 3. Verificação
+- Compile-check local: **EXIT=0, 66 ficheiros, 0 erros,
+  0 warnings** (`~/workspace/.compile-check/check-tradutor.sh`).
+- Auditoria dos 4 padrões limpa: `const val` só literais; sem
+  smart cast em propriedade delegada; sem choque de assinatura JVM;
+  o único `launch` sem import de coroutines é o
+  `apkPicker.launch(...)` (ActivityResultLauncher, falso positivo
+  já conhecido). Compose só é validado pelo GitHub Actions.
+
+### 4. Teste no Edge 30 Pro (passo a passo)
+1. Instalar a APK 1.0.4 e confirmar em Mais > Sobre que diz 1.0.4.
+2. Mais > Extensões: Argos Scan, Comikey e MultiFontes têm de
+   aparecer SEM o erro da lib — com as fontes carregadas (toggle
+   ligado, sem "Não carregou").
+3. Explorar/Buscar: as fontes Mihon entram na busca — procurar um
+   título que só existe numa delas (ex.: obra PT-BR no Argos Scan)
+   tem de trazer resultados.
+4. HipercooL e Hunters Scans continuam "Extensão adulta —
+   bloqueada" (esperado).
+5. Explorar > busca "one": se a rede ainda devolver HTML, o erro
+   agora traz a instrução "Vai em Mais > Resolver Cloudflare".
+
+### 5. Ficheiros da 1.0.4
+- Alterados: `app/build.gradle.kts` (1.0.4/vc5),
+  `data/mihon/MihonExtensionLoader.kt` (comparação da lib),
+  `data/api/ApiClient.kt` (instrução no erro genérico),
+  `STATUS.md` (esta secção).
 
 ## 1.0.3 — compileSdk 36 + Cloudflare do MangaDex + repo .pb (28/12/2026)
 

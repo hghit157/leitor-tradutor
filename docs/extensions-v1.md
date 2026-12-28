@@ -219,7 +219,10 @@ memória; cache 32 MB) e `AppInfo`.
 Carregamento (`data/mihon/`): `MihonExtensionLoader` descobre os
 pacotes de extensão instalados (meta-data
 `tachiyomi.extension.class`, `tachiyomix.name`,
-`tachiyomix.extensionLib` — só lib 1.6), verifica as assinaturas
+`tachiyomix.extensionLib` — só lib 1.6; 1.0.4: a comparação é
+como Float com tolerância, porque 1.6f convertido a Double é
+1.600000023841858 e a comparação exata rejeitava todas as
+extensões), verifica as assinaturas
 SHA-256 e o conteúdo adulto, e instancia a fonte com um
 `ChildFirstClassLoader` (subclasse de `PathClassLoader`, funciona
 no minSdk 26; whitelist parent-first para os pacotes que o host
