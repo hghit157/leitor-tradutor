@@ -1,5 +1,8 @@
 name: Build APK
 
+# Otaku Translate 1.0.3.
+# Gera a APK de debug do módulo :app — artefacto "leitor-tradutor-debug-apk".
+
 on:
   push:
     branches: [main]
@@ -25,8 +28,17 @@ jobs:
           mv "$ANDROID_SDK_ROOT/cmdline-tools/tmp/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
           rmdir "$ANDROID_SDK_ROOT/cmdline-tools/tmp"
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses
-          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          # 1.0.3: compileSdk 36 (OkHttp 5.4.0 exige-o) — plataforma e
+          # build-tools 36.0.0; sem a plataforma o build falha antes
+          # de compilar (foi o build #4).
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
+      # Assinatura FIXA: sem isto cada build gerava um debug.keystore
+      # novo no runner efêmero e a APK saía com certificado diferente —
+      # o Android recusava atualizar. O keystore está em
+      # debug.keystore.b64 (base64) no repositório (público; é só uma
+      # chave de debug, sem identidade real). É a mesma keystore do
+      # Otaku Life, por isso a assinatura é a mesma.
       - name: Restore fixed debug keystore
         run: base64 -d debug.keystore.b64 > debug.keystore
 
@@ -34,6 +46,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.14'
+          # Sem cache do Gradle: dois builds do Otaku Life falharam na
+          # resolução do plugin KSP e não se pode descartar um cache de
+          # resolução estragado no runner; sem cache a resolução é
+          # sempre fresca.
           cache-disabled: true
 
       - name: Build debug APK
