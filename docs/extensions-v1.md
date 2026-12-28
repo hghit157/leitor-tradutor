@@ -252,8 +252,10 @@ no aparelho ainda.**
 Limites conhecidos da 1.0.2: só lib 1.6 (sem pontes legadas
 RxJava — extensões pré-1.6 não carregam); sem extensões privadas
 (`.ext`); sem tela de configurações da fonte (a extensão usa os
-valores por omissão); `CloudflareInterceptor` é pass-through
-(sites com challenge dão 403); sem filtro de idioma — extensões
+valores por omissão); o `CloudflareInterceptor` do cliente das
+fontes continua pass-through, mas a 1.0.3 acrescenta o resolvedor
+da app (Mais > Resolver Cloudflare, WebView com cf_clearance —
+ver `STATUS.md` 1.0.3); sem filtro de idioma — extensões
 multi-idioma (MangaDex, 66 fontes) carregam todas as fontes e o
 mesmo título pode repetir-se na busca; só a 1ª página nas listas;
 `getFilterList` com `supportsFilterFetching` não testado ao vivo.

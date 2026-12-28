@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 // Extração com a Palette API (androidx.palette:palette:1.0.0, Apache-2.0):
 // AAR real verificado em ~/workspace/tmp-aarcheck-140/ — minSdk 14, sem
 // minCompileSdk (biblioteca anterior ao metadata do AGP), por isso cabe
-// no compileSdk 35 desta base. Se a Palette não achar nenhum swatch
+// no compileSdk 36 desta base. Se a Palette não achar nenhum swatch
 // aproveitável, cai para a extração manual por amostragem de pixeis.
 
 /** Saturação mínima (HSV) para um pixel contar na média manual. */

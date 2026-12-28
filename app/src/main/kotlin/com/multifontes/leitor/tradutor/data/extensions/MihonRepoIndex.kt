@@ -100,7 +100,10 @@ object MihonRepoIndex {
      * URLs candidatas do índice para a URL colada pelo usuário, por
      * ordem de tentativa. Converte github.com/.../raw e /blob para
      * raw.githubusercontent.com e index.pb para index.min.json /
-     * index.json (o .pb é protobuf e não é lido).
+     * index.json. O .pb NUNCA é buscado: é protobuf binário, não
+     * JSON — a 1.0.1 tentou lê-lo como JSON ("Expected start of the
+     * array '[', but had '\"'...") e o repo vinha vazio. Se um repo
+     * só tiver .pb, o índice não é suportado (a UI mostra o erro).
      */
     fun normalizeIndexUrls(rawUrl: String): List<String> {
         val trimmed = rawUrl.trim().trimEnd('/')
@@ -119,7 +122,6 @@ object MihonRepoIndex {
                 val dir = normalized.substringBeforeLast('/')
                 candidates += "$dir/index.min.json"
                 candidates += "$dir/index.json"
-                candidates += normalized
             }
             normalized.endsWith(".json") -> {
                 candidates += normalized
@@ -128,7 +130,6 @@ object MihonRepoIndex {
                 val dir = normalized.substringBeforeLast('/')
                 candidates += "$dir/index.min.json"
                 candidates += "$dir/index.json"
-                candidates += normalized
             }
             else -> {
                 // URL de pasta ou raiz do repo: o índice vive na pasta.

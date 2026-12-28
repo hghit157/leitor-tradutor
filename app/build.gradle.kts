@@ -8,14 +8,21 @@ plugins {
 
 android {
     namespace = "com.multifontes.leitor.tradutor"
-    compileSdk = 35
+    // 1.0.3: OkHttp 5.4.0 (runtime Mihon) exige compileSdk 36 — o
+    // build #4 falhou nesta verificação, antes de compilar o código.
+    // targetSdk fica 35 e minSdk 26; build-tools 36.0.0. AGP 8.9.2
+    // mantido — foi testado até à API 35, por isso o Actions é quem
+    // valida se ele aceita o 36; se recusar, o fallback é subir o
+    // AGP para 8.10+ (ver STATUS.md).
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.multifontes.leitor.tradutor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
 
     // Otaku Translate 1.0.0: só arm64-v8a — o APK universal (~520 MB
@@ -97,7 +104,7 @@ dependencies {
     // Rota B (pesquisa em research-libraries.md):
     // Coil 2.7.0 — o Coil 3.6.3 foi REMOVIDO no fix do build #22: os
     // AARs do Coil 3 (e o Compose 1.12.0 que ele puxa) exigem
-    // compileSdk 37, e esta base usa 35 (ver STATUS.md). O Coil 2.7.0
+    // compileSdk 37, e esta base usa 36 (ver STATUS.md). O Coil 2.7.0
     // tem minCompileSdk=1 (verificado no AAR real) e a API do
     // AsyncImage usada nas telas é igual nas duas versões. Sem
     // coil-network-okhttp: o Coil 2 já traz o fetcher OkHttp.

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 fun MoreScreen(
     onExtensionsClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onCloudflareClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showAbout by remember { mutableStateOf(false) }
@@ -57,9 +59,15 @@ fun MoreScreen(
             onClick = onSettingsClick,
         )
         MoreRow(
+            icon = Icons.Default.Security,
+            label = "Resolver Cloudflare",
+            subtitle = "Quando o MangaDex bloqueia nesta rede",
+            onClick = onCloudflareClick,
+        )
+        MoreRow(
             icon = Icons.Default.Info,
             label = "Sobre",
-            subtitle = "Otaku Translate 1.0.0",
+            subtitle = "Otaku Translate 1.0.3",
             onClick = { showAbout = true },
         )
     }
@@ -67,7 +75,7 @@ fun MoreScreen(
     if (showAbout) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
-            title = { Text(text = "Otaku Translate 1.0.0") },
+            title = { Text(text = "Otaku Translate 1.0.3") },
             text = {
                 Text(
                     text = "Leitor de mangá com tradução no aparelho: " +

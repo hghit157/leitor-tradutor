@@ -1,4 +1,160 @@
-# STATUS — Otaku Translate 1.0.2
+# STATUS — Otaku Translate 1.0.3
+
+## 1.0.3 — compileSdk 36 + Cloudflare do MangaDex + repo .pb (28/12/2026)
+
+Versão **1.0.3 / versionCode 4**. **NADA publicado no GitHub —
+fix pronto localmente; a publicação fica para o agente
+principal.** Otaku Life normal e Otaku Life Teste intocados.
+
+### 1. Build #4 falhou — OkHttp 5.4.0 exige compileSdk 36
+- Falha lida no log do GitHub Actions (run nº 4, commit ff60915):
+  a dependência nova OkHttp 5.4.0, trazida pelo runtime das
+  extensões Mihon (1.0.2), exige compileSdk 36 — o projeto estava
+  no 35. O build parou nessa verificação, antes de compilar o
+  código. Não é erro no código da 1.0.2.
+- Fix: `compileSdk = 36` e `buildToolsVersion = "36.0.0"` em
+  `app/build.gradle.kts` (targetSdk fica 35, minSdk 26); o
+  workflow instala `"platforms;android-36"` e
+  `"build-tools;36.0.0"` no sdkmanager
+  (`.github/workflows/build-apk.yml`). Versão 1.0.3 / versionCode 4
+  — a 1.0.2 nunca gerou APK, mas o número já foi publicado no
+  GitHub, por isso não se reutiliza.
+- Risco honesto: o AGP ficou no 8.9.2, que foi testado até à API
+  35 — o AGP deve aceitar o 36 com aviso, mas só o Actions
+  valida. Se o Actions recusar o AGP, o fallback é subir o AGP
+  para 8.10+ (Gradle 8.14 já serve). Nada mais precisou de mudar
+  para o 36 (sem APIs novas usadas).
+
+### 2. Cloudflare do MangaDex na rede dele — o que acontece e o fix
+- Achado novo do usuário testando a 1.0.1 no Edge 30 Pro (prints
+  de 28/12 às 17:55): Populares E busca "one" agora mostram o erro
+  de verdade (a 1.0.1 funcionou nisso): "Unexpected JSON token at
+  offset 0: Expected start of the object '{', but had '<' instead
+  — JSON input: <!doctype html> <html lang="en..."". Ou seja, no
+  celular dele (Vivo LTE) o api.mangadex.org devolve a página HTML
+  do desafio do Cloudflare em vez de JSON. A API responde JSON
+  normal ao vivo daqui — é bloqueio por IP/rede dele, não erro no
+  app.
+- Mitigação nesta 1.0.3 (estilo Mihon/Komikku, sem proxy inventado
+  — não há rota alternativa oficial para a API do MangaDex; o único
+  endereço é api.mangadex.org):
+  - `data/api/ApiClient.kt` — o `getJson` deteta HTML em vez de
+    JSON e lança `CloudflareBlockedException` com a instrução
+    ("Vai em Mais > Resolver Cloudflare...") em vez do erro cru de
+    parse; HTML sem marca de Cloudflare dá
+    `IllegalStateException` com a URL. O `getText` (usado pelas
+    fontes de extensão, que fazem scraping de HTML) não muda.
+  - `data/cloudflare/CloudflareStore.kt` (novo) — `CloudflareCookies`
+    (cookie em memória para o ApiClient, sem Context) +
+    `CloudflareStore` (DataStore "cloudflare") + deteção pura
+    (`isHtml`/`isCloudflareHtml`/`extractCfClearance`).
+  - `ui/screens/CloudflareScreen.kt` (novo) + rota `cloudflare` +
+    linha em Mais ("Resolver Cloudflare"): WebView a abrir o
+    mangadex.org com o mesmo User-Agent do ApiClient; quando o
+    desafio é resolvido, o cookie `cf_clearance` é guardado e o
+    ApiClient passa a enviá-lo nos pedidos ao mangadex.org.
+    Botão "Abrir a API" carrega o endpoint da API na mesma
+    WebView, para o caso de o desafio só aparecer lá. Botão
+    "Verificar" relê os cookies; "Concluir" só ativa depois de
+    resolvido.
+  - `MainActivity.kt` — carrega o cookie guardado no arranque
+    (`CloudflareStore.load()`; o `currentCookie()` não servia —
+    o coletor ainda não tinha corrido nessa altura).
+- Limites honestos: o cookie expira (horas/dias) e o desafio pode
+  voltar; se o desafio for um captcha que a WebView não resolve,
+  só resta trocar de rede (Wi-Fi/dados). O `CloudflareInterceptor`
+  do cliente das fontes Mihon continua pass-through — o resolvedor
+  é da app, não das fontes.
+- Prova da deteção (teste JVM `/tmp/cf-test/Test.kt`, contra as
+  classes compiladas): 10/10 — HTML de desafio detetado como
+  Cloudflare, JSON normal não é HTML, 404 genérico é HTML mas não
+  é Cloudflare, extração do cf_clearance (com/sem/ null/vazio).
+
+### 3. Repositório Mihon — o .pb nunca é lido como JSON
+- A 1.0.1 tentou ler o index.pb binário como JSON ("Expected
+  start of the array '[', but had '\"'...") e o repo vinha vazio.
+  A 1.0.2 já lia index.json — nesta 1.0.3 o `.pb` saiu também dos
+  candidatos (`MihonRepoIndex.normalizeIndexUrls`): para a URL do
+  usuário só restam `index.min.json` e `index.json`. Se um repo só
+  tiver .pb, o índice não é suportado (a UI mostra o erro).
+- Confirmado ao vivo (28/12/2026): o `index.json` do keiyoushi
+  existe e tem o formato `{extensionList: {extensions: [{name,
+  packageName, resources: {apkUrl}, extensionLib, versionCode
+  (string), versionName, contentWarning, sources: [{id (string),
+  name, language, homeUrl}]}]}}` — bate com o parser da 1.0.2.
+  Prova local (`/tmp/cf-test/TestPb.kt`, contra as classes
+  compiladas): candidatos sem .pb, index.json primeiro a seguir
+  ao min.json, e parse de uma entrada keiyoushi devolve
+  nome/pacote/apkUrl certos. (A 1ª corrida do teste falhou por
+  falta do jar de runtime do kotlinx-serialization no classpath
+  do teste — não era o código.)
+
+### 4. Extensões Mihon instaladas — QUERY_ALL_PACKAGES mantida
+- Confirmado nesta 1.0.3: o `AndroidManifest.xml` continua com
+  `android.permission.QUERY_ALL_PACKAGES` (adicionada na 1.0.2, com
+  a justificação no comentário — o app distribui-se por APK no
+  GitHub, não pela Play Store) e a descoberta
+  (`MihonExtensionDiscovery.discoverInstalled`, por
+  `getInstalledPackages` + feature `tachiyomi.extension` e
+  prefixo de pacote) não mudou. A 1.0.1 dizia "Nenhuma extensão
+  Mihon detetada" porque não tinha a permissão. Nada a corrigir
+  aqui — só a confirmação pedida.
+
+### 5. Verificação — compile-check + auditoria + testes JVM
+- Compile-check (`~/workspace/.compile-check/check-tradutor.sh`):
+  **EXIT=0, 66 ficheiros, 0 erros, 0 warnings.** O harness mantém
+  o android-35.jar como stub (a VM não baixa o android-36.jar):
+  o kotlinc não impõe compileSdk — só o AGP o faz — por isso o
+  check continua a validar o código; o compileSdk 36 só é validado
+  pelo GitHub Actions. A tela CloudflareScreen e o NavGraph são
+  Compose e também só são validados pelo Actions, como sempre.
+- Auditoria dos 4 padrões limpa (grep + leitura): `const val` só
+  literais (o `ACTION_EXTENSION_SOURCE` referencia outro const —
+  permitido); sem smart cast em propriedade delegada (`headers`/
+  `client` `by lazy` nunca sofrem smart cast); nenhuma sobrecarga
+  com mesma assinatura JVM; todos os `launch` de coroutine têm o
+  import `kotlinx.coroutines.launch` — o único `launch` sem ele é
+  o `apkPicker.launch(...)` da ExtensionsScreen (ActivityResult-
+  Launcher, não é coroutine), já documentado na 1.0.2.
+- Testes JVM: deteção Cloudflare 10/10 e repo .pb/index.json
+  3/3 (ver secções 2 e 3).
+
+### 6. Como testar no Edge 30 Pro
+1. Instalar o APK 1.0.3 (quando o agente principal publicar).
+2. Explorar > Populares e buscar "one": se a rede dele continuar
+   bloqueada, agora aparece o erro do Cloudflare com a instrução
+   em vez do erro de parse — é o comportamento esperado até
+   resolver.
+3. Mais > Resolver Cloudflare: abre o mangadex.org; se aparecer o
+   desafio ("Verify you are human"), resolver; tocar "Verificar"
+   — tem de mostrar "Resolvido!" e ativar "Concluir". Voltar e
+   tentar os Populares outra vez — têm de aparecer.
+4. Se o desafio não resolver ou o cookie expirar, tentar outra
+   rede (Wi-Fi/dados) e mandar o que aparece.
+5. Extensões > repositório keiyoushi: a lista de extensões tem de
+   aparecer (index.json); instalar uma extensão Mihon e confirmar
+   que aparece em "Instaladas" com o selo Mihon (QUERY_ALL_PACKAGES).
+6. Confirmar que a tela "Sobre" diz 1.0.3.
+
+### 7. Ficheiros da 1.0.3
+- Criados: `data/cloudflare/CloudflareStore.kt`,
+  `ui/screens/CloudflareScreen.kt`.
+- Alterados: `app/build.gradle.kts` (compileSdk 36, buildTools
+  36.0.0, 1.0.3/vc4), `.github/workflows/build-apk.yml`
+  (platforms;android-36 + build-tools;36.0.0),
+  `data/api/ApiClient.kt` (deteção de HTML no getJson + Cookie
+  cf_clearance), `data/extensions/MihonRepoIndex.kt` (.pb fora
+  dos candidatos), `data/mihon/MihonRuntime.kt` (versão por
+  omissão 1.0.3/vc4), `MainActivity.kt` (carrega o cookie no
+  arranque), `ui/nav/NavGraph.kt` (rota `cloudflare`),
+  `ui/screens/MoreScreen.kt` (linha Resolver Cloudflare + Sobre
+  1.0.3), `ui/screens/SettingsScreen.kt` (Sobre 1.0.3),
+  `ui/theme/CoverPalette.kt` (comentário compileSdk 36),
+  `docs/extensions-v1.md` (nota do resolvedor),
+  `~/workspace/.compile-check/check-tradutor.sh` (cabeçalho 1.0.3
+  + nota do android-35.jar), este STATUS.md.
+- Não alterado: `AndroidManifest.xml` (QUERY_ALL_PACKAGES já lá
+  estava desde a 1.0.2).
 
 ## 1.0.2 — Execução de extensões Mihon/Komikku (28/12/2026)
 

@@ -25,6 +25,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import com.multifontes.leitor.tradutor.data.repo.LibraryRepository
 import com.multifontes.leitor.tradutor.data.settings.SettingsStore
+import com.multifontes.leitor.tradutor.ui.screens.CloudflareScreen
 import com.multifontes.leitor.tradutor.ui.screens.DetailsScreen
 import com.multifontes.leitor.tradutor.ui.screens.ExploreScreen
 import com.multifontes.leitor.tradutor.ui.screens.ExtensionsScreen
@@ -46,6 +47,7 @@ object Routes {
     const val MORE = "more"
     const val SETTINGS = "settings"
     const val EXTENSIONS = "extensions"
+    const val CLOUDFLARE = "cloudflare"
     const val DETAILS = "details/{workKey}"
     const val READER = "reader/{workKey}/{chapterId}"
 
@@ -161,6 +163,7 @@ fun NavGraph(
                 MoreScreen(
                     onExtensionsClick = { navController.navigate(Routes.EXTENSIONS) },
                     onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                    onCloudflareClick = { navController.navigate(Routes.CLOUDFLARE) },
                 )
             }
             composable(Routes.SETTINGS) {
@@ -172,6 +175,11 @@ fun NavGraph(
             }
             composable(Routes.EXTENSIONS) {
                 ExtensionsScreen(
+                    onBack = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.CLOUDFLARE) {
+                CloudflareScreen(
                     onBack = { navController.popBackStack() },
                 )
             }
