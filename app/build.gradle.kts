@@ -44,6 +44,14 @@ android {
         jniLibs {
             pickFirsts += "**/libc++_shared.so"
         }
+        // Build #7 falhou no empacotamento: o ficheiro
+        // META-INF/versions/9/OSGI-INF/MANIFEST.MF vem duplicado —
+        // um do okhttp-brotli 5.4.0 e outro do jspecify 1.0.0 — e o
+        // Gradle não aceita o duplicado. Excluir é seguro: é só
+        // metadado OSGi, nada que o app use em runtime.
+        resources {
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
     }
 
     // Assinatura FIXA de debug (ver README): a keystore é a mesma do

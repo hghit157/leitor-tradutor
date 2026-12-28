@@ -29,6 +29,13 @@ principal.** Otaku Life normal e Otaku Life Teste intocados.
   no Kotlin 2.2.21 e falta o opt-in. Fix: `@file:OptIn(ExperimentalTime::class)`
   no topo de `SChapter.kt` (antes do package). Compile-check local
   EXIT=0, 0 erros. Não muda a versão: continua 1.0.3/vc4.
+- **Build #7 falhou (run nº 7, commit 570fad9):** o opt-in
+  funcionou e a compilação Kotlin passou; quebrou depois, no
+  empacotamento — ficheiro duplicado
+  `META-INF/versions/9/OSGI-INF/MANIFEST.MF` (okhttp-brotli 5.4.0
+  e jspecify 1.0.0). Fix: `packaging.resources.excludes` em
+  `app/build.gradle.kts` (só metadado OSGi, sem uso em runtime).
+  Compile-check local EXIT=0. Continua 1.0.3/vc4.
 
 ### 2. Cloudflare do MangaDex na rede dele — o que acontece e o fix
 - Achado novo do usuário testando a 1.0.1 no Edge 30 Pro (prints
