@@ -6,24 +6,29 @@
 // Services, gerido pelo ModelDownloader) + overlay tocável na UI — sem
 // inpainting nem typesetting embutido.
 //
-// Fluxo da UI:
-//   1. translator.isModelReady() — se false, mostrar download.
-//   2. translator.ensureModelsDownloaded(source, target) — ou deixar o
-//      translatePage() tratar disso sozinho (ele baixa se faltar e o
-//      progresso aparece em modelDownloadProgress()).
-//   3. translator.translatePage(bitmap, "en", "pt") — devolve as caixas
-//      normalizadas 0..1; a UI desenha o overlay por cima da página.
-//      O par é por chamada; o par por omissão do app é en->pt (capítulos
-//      da fonte). "en" cai no reconhecedor latino
-//      (ocrScriptFor) e isSupportedPair("en", "pt") é true — verificado
-//      em TranslationLanguages.
+// Fluxo da UI (1.0.7 — automático):
+//   1. Ao abrir a página, o ReaderViewModel traduz sozinho:
+//      translatePageAuto() deteta o idioma com ML Kit Language
+//      Identification (modelo bundled, sem internet) e traduz para
+//      PT-BR. O botão "Traduzir página" continua lá, mas já não é
+//      preciso tocar nele.
+//   2. Se o modelo de tradução do idioma detetado ainda não estiver
+//      baixado, baixa sozinho na primeira vez (o progresso aparece em
+//      modelDownloadProgress()); sem rede, a tradução falha com erro
+//      em português claro — nunca com a página marcada como traduzida.
+//   3. translatePageAuto() devolve as caixas normalizadas 0..1; a UI
+//      desenha o overlay por cima da página. Se a página já estiver
+//      em português, sourceLang == targetLang ("pt") e a UI mostra
+//      "Esta página já está em português" em vez de traduzir.
 //
-// Tudo corre no aparelho, sem servidor: OCR bundled + modelo de tradução
-// local. Requer Google Play Services no aparelho (ML Kit Translate).
+// Tudo corre no aparelho, sem servidor: OCR bundled + deteção de
+// idioma bundled + modelo de tradução local. Requer Google Play
+// Services no aparelho (ML Kit Translate).
 package com.multifontes.leitor.tradutor.data.translation
 
 import android.graphics.Bitmap
 import android.graphics.RectF
+import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
@@ -60,6 +65,32 @@ interface Translator {
     suspend fun translatePage(
         bitmap: Bitmap,
         sourceLang: String,
+        targetLang: String = "pt",
+    ): TranslationResult
+
+    /**
+     * Traduz uma página detetando o idioma sozinho (1.0.7 — é o que
+     * o leitor usa ao abrir a página).
+     *
+     * OCR (latim primeiro; se encontrar pouco texto, tenta japonês,
+     * coreano e chinês e fica com o que encontrar mais texto) ->
+     * deteção do idioma no texto detetado (ML Kit Language
+     * Identification, modelo bundled — funciona sem internet) ->
+     * tradução para [targetLang], com o modelo a baixar sozinho se
+     * faltar (o progresso aparece em [modelDownloadProgress]).
+     *
+     * Se o idioma detetado já for o de destino, devolve as caixas
+     * com `translatedText == originalText` e `sourceLang ==
+     * targetLang` — a UI mostra "Esta página já está em português"
+     * em vez de traduzir. Se o OCR não encontrar texto, devolve
+     * caixas vazias com `sourceLang == "und"`.
+     *
+     * @throws UnsupportedTranslationLanguageException se o par
+     *   detetado não for suportado pelo ML Kit Translate.
+     * @throws IllegalStateException se o download do modelo falhar.
+     */
+    suspend fun translatePageAuto(
+        bitmap: Bitmap,
         targetLang: String = "pt",
     ): TranslationResult
 
@@ -162,6 +193,96 @@ class MlKitTranslator(
             )
         }
 
+        return translateLines(lines, source, target, pageWidth, pageHeight)
+    }
+
+    override suspend fun translatePageAuto(
+        bitmap: Bitmap,
+        targetLang: String,
+    ): TranslationResult {
+        val target = TranslationLanguages.baseTag(targetLang)
+        val pageWidth = bitmap.width
+        val pageHeight = bitmap.height
+
+        // 1. OCR: latim primeiro; se encontrar pouco texto (página
+        // em japonês/coreano/chinês — o latim só apanha os SFX),
+        // tenta os outros reconhecedores e fica com o que encontrar
+        // mais texto.
+        val (script, ocrText) = runOcrAuto(bitmap)
+        val lines = flattenLines(ocrText, pageWidth, pageHeight)
+        if (lines.isEmpty()) {
+            return TranslationResult(
+                boxes = emptyList(),
+                sourceLang = "und",
+                targetLang = target,
+                pageWidth = pageWidth,
+                pageHeight = pageHeight,
+                fullOriginalText = "",
+                fullTranslatedText = "",
+            )
+        }
+
+        // 2. Deteção do idioma no texto detetado (modelo bundled —
+        // funciona sem internet). Sem deteção fiável, cai no idioma
+        // do reconhecedor que encontrou o texto (ex.: japonês).
+        val fullText = lines.joinToString("\n") { line -> line.text }
+        val detected = detectLanguage(fullText)
+            ?: scriptDefaultLanguage(script)
+        val source = TranslationLanguages.baseTag(detected)
+        currentSourceLang = source
+        currentTargetLang = target
+
+        // 3. Já está no idioma de destino: nada para traduzir — a UI
+        // distingue pelo sourceLang == targetLang.
+        if (source == target) {
+            return TranslationResult(
+                boxes = lines.map { line ->
+                    TextBox(
+                        originalText = line.text,
+                        translatedText = line.text,
+                        rect = line.rect,
+                        detectedLanguage = line.detectedLanguage,
+                    )
+                },
+                sourceLang = source,
+                targetLang = target,
+                pageWidth = pageWidth,
+                pageHeight = pageHeight,
+                fullOriginalText = fullText,
+                fullTranslatedText = fullText,
+            )
+        }
+        if (!TranslationLanguages.isSupportedPair(source, target)) {
+            throw UnsupportedTranslationLanguageException("$source -> $target")
+        }
+
+        // 4. Modelo de tradução primeiro (baixa sozinho se faltar).
+        modelDownloader.ensureTranslateModel(source, target)
+        return translateLines(lines, source, target, pageWidth, pageHeight)
+    }
+
+    /** Traduz as linhas detetadas, uma a uma, e monta o resultado. */
+    private suspend fun translateLines(
+        lines: List<OcrLine>,
+        source: String,
+        target: String,
+        pageWidth: Int,
+        pageHeight: Int,
+    ): TranslationResult {
+        // Valida as tags no ML Kit antes de traduzir: se uma tag não
+        // existir no Translate, fromLanguageTag devolve null (ou lança
+        // IllegalArgumentException) e o par é rejeitado.
+        val sourceCode: String
+        val targetCode: String
+        try {
+            sourceCode = TranslateLanguage.fromLanguageTag(source)
+                ?: throw UnsupportedTranslationLanguageException("$source -> $target")
+            targetCode = TranslateLanguage.fromLanguageTag(target)
+                ?: throw UnsupportedTranslationLanguageException("$source -> $target")
+        } catch (e: IllegalArgumentException) {
+            throw UnsupportedTranslationLanguageException("$source -> $target")
+        }
+
         val options = TranslatorOptions.Builder()
             .setSourceLanguage(sourceCode)
             .setTargetLanguage(targetCode)
@@ -194,12 +315,75 @@ class MlKitTranslator(
         }
     }
 
+    /**
+     * OCR automático: reconhecedor latino primeiro; se encontrar pouco
+     * texto, tenta japonês, coreano e chinês e fica com o que
+     * encontrar mais texto. Uma página em inglês (ou português) tem
+     * sempre muito texto latino — o limiar só deixa passar páginas
+     * cuja escrita não é latina (ou só com onomatopeias).
+     */
+    private suspend fun runOcrAuto(bitmap: Bitmap): Pair<OcrScript, Text> {
+        val latin = runOcr(bitmap, "en")
+        if (latin.text.trim().length >= MIN_LATIN_CHARS_FOR_AUTO_DETECT) {
+            return OcrScript.LATIN to latin
+        }
+        var bestScript = OcrScript.LATIN
+        var bestText = latin
+        var bestChars = latin.text.trim().length
+        for (lang in listOf("ja", "ko", "zh")) {
+            val text = runOcr(bitmap, lang)
+            val chars = text.text.trim().length
+            if (chars > bestChars) {
+                bestScript = TranslationLanguages.ocrScriptFor(lang)
+                bestText = text
+                bestChars = chars
+            }
+        }
+        return bestScript to bestText
+    }
+
+    /** Idioma detetado pelo ML Kit Language Identification, ou null. */
+    private suspend fun detectLanguage(text: String): String? {
+        if (text.isBlank()) return null
+        val identifier = LanguageIdentification.getClient()
+        return try {
+            val code = identifier.identifyLanguage(text).awaitTask()
+            if (code.isBlank() || code == "und") null else code
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { identifier.close() }
+        }
+    }
+
+    /** Idioma por omissão do reconhecedor que encontrou o texto. */
+    private fun scriptDefaultLanguage(script: OcrScript): String {
+        return when (script) {
+            OcrScript.LATIN -> "en"
+            OcrScript.JAPANESE -> "ja"
+            OcrScript.KOREAN -> "ko"
+            OcrScript.CHINESE -> "zh"
+        }
+    }
+
     /** Uma linha de OCR com a caixa já normalizada 0..1. */
     private data class OcrLine(
         val text: String,
         val rect: RectF,
         val detectedLanguage: String?,
     )
+
+    companion object {
+        /**
+         * Mín. de caracteres latinos para confiar no OCR latino na
+         * deteção automática (1.0.7): uma página em inglês ou
+         * português tem sempre muito texto latino; abaixo disto, a
+         * página é provavelmente de outra escrita (o latim só
+         * apanha as onomatopeias) e vale tentar japonês/coreano/
+         * chinês.
+         */
+        const val MIN_LATIN_CHARS_FOR_AUTO_DETECT = 20
+    }
 
     /** Corre o OCR na página e devolve o texto estruturado do ML Kit. */
     private suspend fun runOcr(bitmap: Bitmap, sourceLang: String): Text {

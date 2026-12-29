@@ -248,7 +248,7 @@ fun SettingsScreen(
         item(key = "about") {
             SettingsSectionTitle(text = "Sobre")
             Text(
-                text = "Otaku Translate 1.0.6\nTradução no aparelho.\nSó extensões — sem fonte embutida.",
+                text = "Otaku Translate 1.0.7\nTradução no aparelho.\nSó extensões — sem fonte embutida.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

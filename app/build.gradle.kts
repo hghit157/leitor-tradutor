@@ -21,8 +21,8 @@ android {
         applicationId = "com.multifontes.leitor.tradutor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
     }
 
     // Otaku Translate 1.0.0: só arm64-v8a — o APK universal (~520 MB
@@ -185,6 +185,11 @@ dependencies {
     // ML Kit Translate no aparelho: modelos só via Play Services,
     // não dá para embutir no APK.
     implementation("com.google.mlkit:translate:17.0.3")
+    // ML Kit Language Identification no aparelho (1.0.7): deteta o
+    // idioma da página sozinho (en, ja, ko, zh, pt...) para a
+    // tradução automática. Modelo bundled dentro do AAR (~315 KB) —
+    // funciona sem internet, sem download.
+    implementation("com.google.mlkit:language-id:17.0.6")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

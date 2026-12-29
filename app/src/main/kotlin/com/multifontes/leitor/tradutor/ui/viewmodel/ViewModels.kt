@@ -25,6 +25,7 @@ import com.multifontes.leitor.tradutor.data.translation.ModelDownloader
 import com.multifontes.leitor.tradutor.data.translation.PageBitmapLoader
 import com.multifontes.leitor.tradutor.data.translation.TranslationCache
 import com.multifontes.leitor.tradutor.data.translation.TranslationResult
+import com.multifontes.leitor.tradutor.data.translation.UnsupportedTranslationLanguageException
 import com.multifontes.leitor.tradutor.db.FavoriteEntity
 import com.multifontes.leitor.tradutor.db.HistoryEntity
 import com.multifontes.leitor.tradutor.model.Chapter
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -76,6 +78,29 @@ fun placeholderWork(source: SourceId, id: String): Work = Work(
 /** Mensagem curta de erro a partir de uma exceção. */
 fun errorMessage(e: Throwable): String =
     e.message?.takeIf { it.isNotBlank() } ?: "Falha ao carregar. Verifique a conexão."
+
+/** true se a exceção (ou uma causa dela) for falha de rede. */
+private fun Throwable.hasNetworkCause(): Boolean {
+    var current: Throwable? = this
+    while (current != null) {
+        if (current is java.io.IOException) return true
+        current = current.cause
+    }
+    return false
+}
+
+/**
+ * Mensagem em português claro para um erro da tradução de página
+ * (1.0.7): sem internet para baixar o modelo, idioma sem suporte
+ * ou o erro original — nunca o erro cru do ML Kit.
+ */
+fun translationErrorMessage(e: Throwable): String = when {
+    e is UnsupportedTranslationLanguageException ->
+        "Idioma sem suporte para tradução no aparelho."
+    e.hasNetworkCause() ->
+        "Sem internet para baixar o modelo de tradução. Liga o Wi-Fi ou os dados e tenta de novo."
+    else -> errorMessage(e)
+}
 
 // ---------------------------------------------------------------------------
 // Biblioteca
@@ -416,6 +441,8 @@ sealed interface TranslationUiState {
     data object Done : TranslationUiState
     /** O OCR não encontrou texto nesta página. */
     data object NoText : TranslationUiState
+    /** A página já está no idioma de destino (ex.: fonte PT-BR). */
+    data object SameLanguage : TranslationUiState
 }
 
 class ReaderViewModel(
@@ -459,11 +486,25 @@ class ReaderViewModel(
     private var currentWorkKey: String = ""
     private var currentChapterId: String = ""
 
+    /** Páginas cuja tradução está a decorrer (evita traduzir 2x). */
+    private val translatingPages = mutableSetOf<Int>()
+
+    /** Páginas já detetadas no idioma de destino (sem overlay). */
+    private val sameLanguagePages = mutableSetOf<Int>()
+
+    /** Última página mostrada (para retomar ao religar o toggle). */
+    private var lastShownPageUrl: String? = null
+    private var lastShownPageIndex: Int = -1
+
     fun load(workKey: String, chapterId: String) {
         currentWorkKey = workKey
         currentChapterId = chapterId
         _translations.value = emptyMap()
         _translationStatus.value = TranslationUiState.Idle
+        translatingPages.clear()
+        sameLanguagePages.clear()
+        lastShownPageUrl = null
+        lastShownPageIndex = -1
         viewModelScope.launch {
             _state.value = ReaderState.Loading
             _state.value = try {
@@ -499,25 +540,73 @@ class ReaderViewModel(
 
     fun setTranslationVisible(visible: Boolean) {
         _translationVisible.value = visible
+        if (visible) {
+            val url = lastShownPageUrl
+            val index = lastShownPageIndex
+            if (url != null && index >= 0) onPageShown(url, index)
+        }
     }
 
     /** Remove a tradução de uma página (tocar de novo em "Traduzir página"). */
     fun clearPageTranslation(pageIndex: Int) {
         translationCache.remove(currentChapterId, pageIndex)
         _translations.value = _translations.value - pageIndex
+        sameLanguagePages.remove(pageIndex)
         _translationStatus.value = TranslationUiState.Idle
     }
 
     /**
-     * Traduz a página atual (inglês -> português, no aparelho).
-     * Consulta primeiro o cache; sem modelo, baixa-o antes (o
-     * progresso aparece em [TranslationUiState.Downloading]).
+     * Página que o leitor está a mostrar (1.0.7).
+     *
+     * O estado da tradução é POR PÁGINA: antes era do capítulo todo,
+     * e o banner "Página traduzida" de uma página ficava nas outras
+     * — foi o bug da 1.0.6 (a página 2 mostrava o banner sem ter
+     * tradução nenhuma). Aqui o estado volta a ser o da página atual
+     * e, se ela ainda não foi traduzida, traduz sozinha.
+     */
+    fun onPageShown(pageUrl: String, pageIndex: Int) {
+        lastShownPageUrl = pageUrl
+        lastShownPageIndex = pageIndex
+        val cached = _translations.value[pageIndex]
+        if (cached != null) {
+            _translationStatus.value = if (cached.boxes.isEmpty()) {
+                TranslationUiState.NoText
+            } else {
+                TranslationUiState.Done
+            }
+            return
+        }
+        if (pageIndex in sameLanguagePages) {
+            _translationStatus.value = TranslationUiState.SameLanguage
+            return
+        }
+        if (!_translationVisible.value) {
+            _translationStatus.value = TranslationUiState.Idle
+            return
+        }
+        translatePage(pageUrl, pageIndex)
+    }
+
+    /**
+     * Traduz a página atual (1.0.7): o idioma é detetado sozinho
+     * (OCR + ML Kit Language Identification) e a tradução para PT-BR
+     * é automática — o botão "Traduzir página" continua lá, mas já
+     * não é preciso tocar nele. Consulta primeiro o cache; sem
+     * modelo, baixa-o antes (o progresso aparece em
+     * [TranslationUiState.Downloading]). Se a página já estiver em
+     * português, não traduz — marca SameLanguage.
      */
     fun translatePage(pageUrl: String, pageIndex: Int) {
         if (_translations.value.containsKey(pageIndex)) {
             clearPageTranslation(pageIndex)
             return
         }
+        if (pageIndex in sameLanguagePages) {
+            sameLanguagePages.remove(pageIndex)
+            _translationStatus.value = TranslationUiState.Idle
+            return
+        }
+        if (pageIndex in translatingPages) return
         val translator = translator
         val context = appContext
         if (translator == null || context == null) {
@@ -528,47 +617,66 @@ class ReaderViewModel(
         }
         val cached = translationCache.get(currentChapterId, pageIndex)
         if (cached != null) {
-            _translations.value = _translations.value + (pageIndex to cached)
-            _translationStatus.value = if (cached.boxes.isEmpty()) {
-                TranslationUiState.NoText
+            if (cached.boxes.isEmpty()) {
+                _translations.value = _translations.value + (pageIndex to cached)
+                _translationStatus.value = TranslationUiState.NoText
+            } else if (cached.sourceLang == cached.targetLang) {
+                sameLanguagePages.add(pageIndex)
+                _translationStatus.value = TranslationUiState.SameLanguage
             } else {
-                TranslationUiState.Done
+                _translations.value = _translations.value + (pageIndex to cached)
+                _translationStatus.value = TranslationUiState.Done
             }
             return
         }
+        translatingPages.add(pageIndex)
+        val chapterId = currentChapterId
         viewModelScope.launch {
             try {
-                // Direto no ModelDownloader com o par en->pt: o
-                // isModelReady() do MlKitTranslator lê o "par atual",
-                // que por omissão é ja->pt e mentiria aqui.
-                val modelReady = modelDownloader?.isTranslateModelDownloaded("en", "pt") ?: false
-                if (!modelReady) {
-                    _translationStatus.value = TranslationUiState.Downloading(0f)
-                    val progressJob = launch {
-                        translator.modelDownloadProgress().collect { progress ->
-                            _translationStatus.value = TranslationUiState.Downloading(progress)
+                _translationStatus.value = TranslationUiState.Translating
+                // Progresso do download do modelo (só aparece se o
+                // modelo do idioma detetado ainda não estiver
+                // baixado): a 1ª emissão do StateFlow é o valor atual
+                // e ignora-se com drop(1) — o fluxo começa em 1f e
+                // só muda para 0f quando um download começa.
+                val progressJob = launch {
+                    translator.modelDownloadProgress().drop(1).collect { progress ->
+                        _translationStatus.value = if (progress < 1f) {
+                            TranslationUiState.Downloading(progress)
+                        } else {
+                            TranslationUiState.Translating
                         }
                     }
-                    try {
-                        translator.ensureModelsDownloaded("en", "pt")
-                    } finally {
-                        progressJob.cancel()
-                    }
                 }
-                _translationStatus.value = TranslationUiState.Translating
-                val bitmap = pageBitmapLoader
-                    ?.loadBitmap(context, pageUrl)
-                    ?: throw IllegalStateException("Não foi possível carregar a página para traduzir.")
-                val result = translator.translatePage(bitmap, "en", "pt")
-                translationCache.put(currentChapterId, pageIndex, result)
-                _translations.value = _translations.value + (pageIndex to result)
-                _translationStatus.value = if (result.boxes.isEmpty()) {
-                    TranslationUiState.NoText
-                } else {
-                    TranslationUiState.Done
+                try {
+                    val bitmap = pageBitmapLoader
+                        ?.loadBitmap(context, pageUrl)
+                        ?: throw IllegalStateException("Não foi possível carregar a página para traduzir.")
+                    val result = translator.translatePageAuto(bitmap)
+                    // O capítulo mudou enquanto traduzia: não aplicar
+                    // o resultado à página do capítulo novo.
+                    if (chapterId != currentChapterId) return@launch
+                    translationCache.put(currentChapterId, pageIndex, result)
+                    if (result.sourceLang == result.targetLang) {
+                        sameLanguagePages.add(pageIndex)
+                        _translationStatus.value = TranslationUiState.SameLanguage
+                    } else {
+                        _translations.value = _translations.value + (pageIndex to result)
+                        _translationStatus.value = if (result.boxes.isEmpty()) {
+                            TranslationUiState.NoText
+                        } else {
+                            TranslationUiState.Done
+                        }
+                    }
+                } finally {
+                    progressJob.cancel()
                 }
             } catch (e: Exception) {
-                _translationStatus.value = TranslationUiState.Error(errorMessage(e))
+                if (chapterId == currentChapterId) {
+                    _translationStatus.value = TranslationUiState.Error(translationErrorMessage(e))
+                }
+            } finally {
+                translatingPages.remove(pageIndex)
             }
         }
     }

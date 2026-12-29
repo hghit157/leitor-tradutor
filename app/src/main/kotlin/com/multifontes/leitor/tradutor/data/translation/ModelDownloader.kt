@@ -85,7 +85,13 @@ class ModelDownloader(
 
     private val remoteModelManager: RemoteModelManager = RemoteModelManager.getInstance()
 
-    private val translationProgressMutable = MutableStateFlow(0f)
+    // 1.0.7 — começa em 1f ("sem download a decorrer"): o
+    // ReaderViewModel recolhe este fluxo com drop(1) durante a
+    // tradução automática, e só mostra "A baixar modelo…" quando
+    // o valor MUDA para 0f (download a começar). Se começasse em
+    // 0f, o ensureTranslateModel() não emitia nada ao pôr 0f
+    // (StateFlow só emite mudanças) e o download ficava invisível.
+    private val translationProgressMutable = MutableStateFlow(1f)
 
     /**
      * Progresso do download do modelo de tradução do par atual: 0f enquanto

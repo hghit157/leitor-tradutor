@@ -59,7 +59,7 @@ fun MoreScreen(
         MoreRow(
             icon = Icons.Default.Info,
             label = "Sobre",
-            subtitle = "Otaku Translate 1.0.6",
+            subtitle = "Otaku Translate 1.0.7",
             onClick = { showAbout = true },
         )
     }
@@ -67,7 +67,7 @@ fun MoreScreen(
     if (showAbout) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
-            title = { Text(text = "Otaku Translate 1.0.6") },
+            title = { Text(text = "Otaku Translate 1.0.7") },
             text = {
                 Text(
                     text = "Leitor de mangá com tradução no aparelho: " +

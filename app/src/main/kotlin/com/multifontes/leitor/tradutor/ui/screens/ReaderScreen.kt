@@ -2,17 +2,24 @@
 // duplo, modo vertical contínuo ou paginado (dos Ajustes, com modo
 // por obra), direção de leitura, prev/next capítulo dentro do
 // leitor, progresso guardado no repositório e tradução IA no
-// aparelho (inglês -> português) com overlay tocável.
+// aparelho com overlay tocável.
 //
-// Tradução ("Traduzir página" no menu ⋮): o ReaderViewModel
-// traduz a página atual, guarda o resultado no cache em memória
-// ("chapterId:pageIndex") e a tela desenha cada caixa como overlay
-// — caixa branca com texto preto traduzido; tocar numa caixa mostra
-// o original. O toggle "Tradução" liga/desliga a camada. Sem modelo
-// baixado, mostra "A baixar modelo de tradução…" com o progresso e
-// só depois traduz. Sem texto detetado: "Sem texto detetado nesta
-// página". Sem inpainting: fonte estilizada e onomatopeia vão falhar
-// — limitação conhecida da v1.
+// Tradução (1.0.7 — automática): ao abrir a página, o
+// ReaderViewModel traduz sozinho — deteta o idioma (inglês,
+// japonês, etc.) e traduz para PT-BR, sem precisar de tocar no
+// botão "Traduzir página" do menu ⋮ (o botão continua lá e o
+// toggle "Tradução" liga/desliga a camada). O resultado fica no
+// cache em memória ("chapterId:pageIndex") e a tela desenha cada
+// caixa como overlay — caixa branca com texto preto traduzido;
+// tocar numa caixa mostra o original. Sem modelo baixado, baixa
+// sozinho na primeira vez ("A baixar modelo de tradução…").
+// O estado da tradução é POR PÁGINA: o banner "Página traduzida"
+// só aparece na página que foi mesmo traduzida (na 1.0.6 era do
+// capítulo todo e mentia nas páginas seguintes). Sem texto
+// detetado: "Sem texto detetado nesta página". Página já em
+// português: "Esta página já está em português". Sem inpainting:
+// fonte estilizada e onomatopeia vão falhar — limitação conhecida
+// da v1.
 //
 // As páginas usam AsyncImage simples (Coil 2) com o User-Agent de
 // navegador do ApiClient, exatamente como no Otaku Life — sem
@@ -307,6 +314,13 @@ private fun ReaderContent(
 
     var showMenu by remember { mutableStateOf(false) }
 
+    // 1.0.7 — tradução automática ao abrir a página (o ViewModel
+    // traduz sozinho e o estado é por página; ver onPageShown).
+    LaunchedEffect(chapter.id, pageIndex) {
+        val pageUrl = pages.getOrNull(pageIndex) ?: return@LaunchedEffect
+        viewModel.onPageShown(pageUrl, pageIndex)
+    }
+
     LaunchedEffect(chapter.id) {
         pageIndex = 0
         if (pages.isNotEmpty()) pagerState.scrollToPage(0)
@@ -445,6 +459,14 @@ private fun ReaderContent(
             )
             TranslationUiState.NoText -> Text(
                 text = "Sem texto detetado nesta página",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            TranslationUiState.SameLanguage -> Text(
+                text = "Esta página já está em português.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier

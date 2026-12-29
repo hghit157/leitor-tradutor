@@ -1,4 +1,133 @@
-# STATUS — Otaku Translate 1.0.6
+# STATUS — Otaku Translate 1.0.7
+
+## 1.0.7 — tradução automática + deteção do idioma (28/12/2026)
+
+Versão **1.0.7 / versionCode 8**. **NADA publicado no GitHub —
+fix pronto localmente; a publicação fica para o agente
+principal.** Otaku Life normal e Otaku Life Teste intocados.
+Sem MangaDex e sem filtros — a 1.0.5 fica como está.
+
+### 1. A causa real do "não traduzia" (print dele, 28/12 às 23:43)
+- Print: leitor na obra "ST☆R: Strike it Rich", Cap. 1.1,
+  página 2 de 23, com o banner "Página traduzida — toca num
+  balão para ver o original" — mas TODOS os balões continuam em
+  inglês e não há nenhuma caixa branca de tradução por cima.
+- Causa real, provada no código (não era o OCR nem o modelo):
+  o `TranslationUiState` era do CAPÍTULO TODO, não da página.
+  O `translatePage()` punha `Done` para a página traduzida e
+  nada repunha o estado ao mudar de página — por isso o banner
+  "Página traduzida" de uma página ficava nas páginas seguintes,
+  que nunca tinham sido traduzidas. A tradução era ainda manual
+  (botão por página) e com a origem fixa em "en".
+- Por isso o fix não é só "traduzir sozinho": o estado da
+  tradução passou a ser POR PÁGINA (`onPageShown()` repõe o
+  estado a cada página) e a tradução passou a ser automática ao
+  abrir a página.
+
+### 2. O que foi implementado
+- **Deteção automática do idioma:** `MlKitTranslator.
+  translatePageAuto()` — OCR latim primeiro; se encontrar pouco
+  texto (< 20 caracteres — página em japonês/coreano/chinês, em
+  que o latim só apanha as onomatopeias), tenta japonês, coreano
+  e chinês e fica com o que encontrar mais texto. Depois deteta o
+  idioma no texto com ML Kit Language Identification
+  (`com.google.mlkit:language-id:17.0.6`, modelo bundled dentro
+  do AAR, ~315 KB — funciona SEM internet, sem download). Sem
+  deteção fiável, cai no idioma do reconhecedor que encontrou o
+  texto (ex.: japonês). Nada disto existia: a origem era fixa
+  em "en".
+- **Tradução automática ao abrir a página:** `ReaderContent`
+  chama `viewModel.onPageShown(url, pageIndex)` a cada mudança
+  de página; se a página ainda não foi traduzida, traduz
+  sozinha para PT-BR. O botão "Traduzir página" continua lá
+  (e limpa a tradução se a página já estiver traduzida) e o
+  toggle "Tradução" liga/desliga a camada — ao religar, retoma
+  a tradução da página atual.
+- **Modelo em falta baixa sozinho:** `translatePageAuto()`
+  chama `ensureTranslateModel()` com o idioma DETETADO (antes
+  era sempre en→pt); o progresso aparece em
+  `TranslationUiState.Downloading` com a barra na página. Para
+  o download aparecer de verdade, o `translationProgress` do
+  `ModelDownloader` passa a começar em 1f ("sem download a
+  decorrer") — o ViewModel recolhe o fluxo com `drop(1)` e só
+  mostra "A baixar modelo…" quando o valor MUDA para 0f
+  (StateFlow só emite mudanças; a começar em 0f, o download
+  ficava invisível).
+- **Erro honesto:** `translationErrorMessage()` — sem internet
+  para baixar o modelo: "Sem internet para baixar o modelo de
+  tradução. Liga o Wi-Fi ou os dados e tenta de novo."; idioma
+  sem suporte: "Idioma sem suporte para tradução no aparelho.";
+  o resto usa o erro original. A página NUNCA é marcada como
+  traduzida quando nada foi traduzido.
+- **Página já em português:** se o idioma detetado for "pt"
+  (fontes PT-BR), não traduz — novo estado
+  `TranslationUiState.SameLanguage`, "Esta página já está em
+  português." (sem overlay por cima do texto original).
+- **Sem texto:** continua `NoText`, "Sem texto detetado nesta
+  página".
+- **Proteções novas:** `translatingPages` (não traduz a mesma
+  página 2x); se o capítulo mudar enquanto traduzia, o resultado
+  NÃO é aplicado à página do capítulo novo (bug latente do
+  `translatePage` antigo).
+
+### 3. Verificação
+- Compile-check local: **EXIT=0, 64 ficheiros, 0 erros,
+  0 warnings** (`~/workspace/.compile-check/check-tradutor.sh`).
+  O harness ganhou os jars reais do language-id 17.0.6 e do
+  language-id-common 16.1.0 (AARs do Google Maven, extraídos
+  para `deps-140/classes/`).
+- Auditoria dos 4 padrões limpa: `const val` só literais (o novo
+  é `MIN_LATIN_CHARS_FOR_AUTO_DETECT = 20`); sem smart cast em
+  propriedade delegada; sem choque de assinatura JVM (o novo
+  `translatePageAuto` não colide com `translatePage`); os
+  `launch` têm o import `kotlinx.coroutines.launch` (ViewModels
+  e ReaderScreen). Compose só é validado pelo GitHub Actions
+  (tela do leitor: `LaunchedEffect(chapter.id, pageIndex)` +
+  estado `SameLanguage`).
+- Nada testado no aparelho — só o Actions valida o Compose e o
+  runtime do ML Kit no Edge 30 Pro.
+
+### 4. Teste no Edge 30 Pro (passo a passo)
+1. Instalar a APK 1.0.7 e confirmar em Mais > Sobre que diz 1.0.7.
+2. Abrir uma obra de extensão em INGLÊS (ex.: a do print,
+   "ST☆R: Strike it Rich", Cap. 1.1) — a página 1 tem de
+   aparecer traduzida em PT-BR SOZINHA, sem tocar no botão
+   (pode aparecer "A baixar modelo de tradução…" na primeira
+   vez, com a barra).
+3. Tocar num balão — tem de mostrar o original em inglês.
+4. Passar para a página 2 — tem de traduzir sozinha também
+   (era o bug: na 1.0.6 o banner mentia aqui). O banner
+   "Página traduzida" só aparece na página que foi mesmo
+   traduzida.
+5. Abrir uma obra de extensão em JAPONÊS, se houver — também
+   tem de traduzir sozinha (OCR japonês + deteção).
+6. Abrir uma obra de extensão em PORTUGUÊS (ex.: Argos Scan)
+   — tem de dizer "Esta página já está em português.", sem
+   overlay.
+7. Desligar os dados/Wi-Fi e abrir uma página em inglês com o
+   modelo ainda por baixar — tem de mostrar o erro de sem
+   internet, NÃO o banner "Página traduzida".
+
+### 5. Ficheiros da 1.0.7
+- Alterados: `app/build.gradle.kts` (1.0.7/vc8 + dep
+  `com.google.mlkit:language-id:17.0.6`),
+  `data/translation/Translator.kt` (`translatePageAuto`,
+  OCR multi-escrita, deteção do idioma, `translateLines`
+  partilhado), `data/translation/ModelDownloader.kt`
+  (progresso começa em 1f), `ui/viewmodel/ViewModels.kt`
+  (`TranslationUiState.SameLanguage`, `translationErrorMessage`,
+  `onPageShown`, `translatePage` automático, guardas),
+  `ui/screens/ReaderScreen.kt` (gatilho automático por página,
+  linha `SameLanguage`), `ui/screens/SettingsScreen.kt` +
+  `ui/screens/MoreScreen.kt` (versão 1.0.7),
+  `data/mihon/MihonRuntime.kt` (defaults 1.0.7/vc8),
+  `README.md`, `STATUS.md` (esta secção).
+- Fora do projeto (não publicado):
+  `~/workspace/.compile-check/check-tradutor.sh` (cabeçalho
+  1.0.6 → 1.0.7) e os jars do language-id em
+  `~/workspace/.compile-check/deps-140/classes/`
+  (`language-id-17.0.6-classes.jar`,
+  `language-id-common-16.1.0-classes.jar`).
 
 ## 1.0.6 — libs do host para as extensões Mihon (28/12/2026)
 
