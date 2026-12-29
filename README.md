@@ -1,4 +1,4 @@
-# Otaku Translate — 1.0.7
+# Otaku Translate — 1.0.8
 
 Leitor de mangá com UM objetivo: **traduzir com IA no aparelho, em
 tempo real, capítulos das extensões instaladas**. Sem anime.
@@ -6,7 +6,8 @@ Layout Komikku. 1.0.5: sem MangaDex e sem filtro de conteúdo —
 só extensões (ver STATUS.md). 1.0.6: o host fornece as libs que as
 extensões esperam (json-okio, protobuf, RxJava — ver STATUS.md).
 1.0.7: tradução automática ao abrir a página, com deteção do
-idioma no aparelho (ver STATUS.md).
+idioma no aparelho (ver STATUS.md). 1.0.8: capítulos bloqueados
+desbloqueiam numa WebView dentro do app (ver STATUS.md).
 
 Pacote `com.multifontes.leitor.tradutor`, instala ao lado do Otaku Life
 e do Otaku Life Teste sem apagar nenhum dos dois.

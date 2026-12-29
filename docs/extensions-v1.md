@@ -291,3 +291,22 @@ era a única classe em falta — depois do fix, zero em falta.
 Se uma fonte futura falhar com `NoClassDefFoundError`, a mensagem
 já diz a classe: ver a que artefacto pertence no registo do
 `STATUS.md` e juntá-lo a `app/build.gradle.kts`.
+
+## 10. 1.0.8 — capítulos bloqueados desbloqueiam em WebView (29/12/2026)
+
+Fontes Mihon como o Comikey bloqueiam capítulos e lançam
+`IllegalStateException: Locked chapter, unlock in WebView.` no
+`getPageList()`. O app agora deteta esse erro
+(`LockedChapterException`, com a URL do capítulo via
+`HttpSource.getChapterUrl`) e abre a tela `UnlockScreen`: uma
+WebView dentro do app com a página do capítulo, onde o usuário
+desbloqueia (login/verificação/captcha). Os cookies da sessão são
+sincronizados do `CookieManager` da WebView para o `CookieJar` do
+`NetworkHelper` (`WebViewCookieSync` + `addCookies()`) — sem isto
+o desbloqueio não chegava à fonte — e o capítulo recarrega
+sozinho ao tocar em "Já desbloqueei". Se continuar bloqueado
+depois do desbloqueio, o leitor mostra o motivo em português
+claro, sem o erro cru e sem repetir o WebView em ciclo. Os
+cookies vivem só em memória (o jar não persiste), por isso o
+desbloqueio pode ter de ser repetido ao fechar o app. Ver
+`STATUS.md` 1.0.8.

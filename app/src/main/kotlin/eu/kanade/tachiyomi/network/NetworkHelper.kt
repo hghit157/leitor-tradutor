@@ -54,6 +54,17 @@ class NetworkHelper(context: Context?) {
             .build()
     }
 
+    /**
+     * Injeta cookies no jar das fontes (1.0.8): os cookies que a
+     * WebView de desbloqueio guardou (ver WebViewCookieSync) passam
+     * a ir nos pedidos OkHttp da fonte — é o que faz o desbloqueio
+     * valer fora da WebView. O jar é o mesmo do `client` (e do
+     * cliente que o KeiSource deriva dele).
+     */
+    fun addCookies(url: HttpUrl, cookies: List<Cookie>) {
+        cookieJar.saveFromResponse(url, cookies)
+    }
+
     companion object {
         private const val CACHE_SIZE_BYTES = 32L * 1024L * 1024L
     }

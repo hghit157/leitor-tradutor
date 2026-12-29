@@ -186,9 +186,18 @@ fun ReaderScreen(
     val currentState = state
     when (currentState) {
         is ReaderState.Loading -> LoadingState(modifier = modifier)
+        // 1.0.8 — capítulo bloqueado na fonte: abre o WebView de
+        // desbloqueio em vez do erro; ao desbloquear, o capítulo
+        // carrega sozinho (retryAfterUnlock).
+        is ReaderState.Locked -> UnlockScreen(
+            chapterUrl = currentState.chapterUrl,
+            onUnlocked = { viewModel.retryAfterUnlock(workKey, chapterId) },
+            onBack = onBack,
+            modifier = modifier,
+        )
         is ReaderState.Error -> ErrorState(
             message = "Não foi possível carregar o capítulo: ${currentState.message}",
-            onRetry = { viewModel.load(workKey, chapterId) },
+            onRetry = { viewModel.load(workKey, chapterId, resetUnlockAttempt = true) },
             modifier = modifier.padding(16.dp),
         )
         is ReaderState.Ready -> {

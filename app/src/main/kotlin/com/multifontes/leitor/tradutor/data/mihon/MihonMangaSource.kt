@@ -107,7 +107,15 @@ class MihonMangaSource(
             name = chapter.name
             chapter_number = chapter.number
         }
+        // 1.0.8 — capítulo bloqueado: a fonte lança "Locked chapter,
+        // unlock in WebView." e exige desbloqueio numa WebView. Em
+        // vez de embrulhar o erro numa Exception genérica (que
+        // escondia o tipo), lança-se LockedChapterException com a URL
+        // do capítulo, para o leitor abrir a tela de desbloqueio.
         val pages = runCatching { source.getPageList(schapter) }.getOrElse { error ->
+            if (isLockedChapterError(error)) {
+                throw LockedChapterException(chapterUrlFor(schapter))
+            }
             throw Exception("Fonte $displayName: falha ao carregar páginas ($error)")
         }
         val urls = mutableListOf<String>()
@@ -179,6 +187,16 @@ class MihonMangaSource(
             name = name.ifBlank { "Capítulo $numeric" },
             dateMillis = date_upload,
         )
+    }
+
+    /** URL absoluta do capítulo (1.0.8): a da fonte, ou a relativa resolvida contra o baseUrl. */
+    private fun chapterUrlFor(schapter: SChapter): String {
+        val http = source as? HttpSource
+        val absolute = http?.let {
+            runCatching { it.getChapterUrl(schapter) }.getOrNull()
+        }
+        if (!absolute.isNullOrBlank()) return absolute
+        return resolveUrl(schapter.url)
     }
 
     /** URL relativa -> absoluta contra o baseUrl da fonte. */

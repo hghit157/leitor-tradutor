@@ -1,4 +1,140 @@
-# STATUS — Otaku Translate 1.0.7
+# STATUS — Otaku Translate 1.0.8
+
+## 1.0.8 — desbloqueio de capítulo em WebView (29/12/2026)
+
+Versão **1.0.8 / versionCode 9**. **NADA publicado no GitHub —
+fix pronto localmente; a publicação fica para o agente
+principal.** Otaku Life normal e Otaku Life Teste intocados.
+Sem MangaDex e sem filtros — a 1.0.5 fica como está.
+
+### 1. O bug (print do usuário, 29/12 às 11:54)
+- Ao abrir um capítulo no Comikey: "Não foi possível carregar o
+  capítulo: Fonte Comikey (en): falha ao carregar páginas
+  (java.lang.IllegalStateException: Locked chapter, unlock in
+  WebView.)".
+- Não é erro de rede nem de tradução: a fonte bloqueia o capítulo
+  e exige desbloqueio (login/verificação no site) numa WebView —
+  igual ao Mihon, que resolve isto com o WebViewActivity. O app
+  só mostrava o erro cru da exceção, sem saída nenhuma.
+
+### 2. O que foi implementado
+- **Deteção do capítulo bloqueado:** `data/mihon/
+  LockedChapterException.kt` (novo) — exceção tipada com a URL do
+  capítulo + `isLockedChapterError()` (deteta a mensagem "Locked
+  chapter" na exceção ou em qualquer causa dela). O
+  `MihonMangaSource.pages()` já não embrulha este erro numa
+  Exception genérica: lança a tipada com a URL do capítulo, obtida
+  por `HttpSource.getChapterUrl()` (com fallback para a URL
+  relativa resolvida contra o baseUrl da fonte).
+- **Tela de desbloqueio em WebView:** `ui/screens/UnlockScreen.kt`
+  (novo) — abre a página do capítulo numa WebView dentro do app
+  (JavaScript e DOM storage ligados, cookies de terceiros aceites,
+  navegação fica dentro da WebView). O usuário desbloqueia lá
+  dentro (login/verificação/captcha) e toca em "Já desbloqueei —
+  carregar capítulo": o capítulo carrega sozinho, sem voltar à
+  tela de erro nem tocar em "Tentar de novo".
+- **Ponte de cookies (o ponto que faz isto funcionar):**
+  `data/mihon/WebViewCookieSync.kt` (novo) + `NetworkHelper.
+  addCookies()`. O `CookieManager` da WebView e o `CookieJar` do
+  OkHttp são dois mundos separados — sem a ponte, desbloquear no
+  WebView não servia de nada e a fonte voltava a falhar. A cada
+  página carregada na WebView (e ao tocar em "Já desbloqueei"),
+  os cookies são lidos do `CookieManager` e injetados no jar das
+  fontes; o cliente do KeiSource deriva do `network.client`, por
+  isso herda o jar. A tela mostra quantos cookies foram guardados
+  ("Sessão guardada (N cookies)").
+- **Estado novo no leitor:** `ReaderState.Locked(chapterUrl)` —
+  o `ReaderViewModel.load()` mapeia o erro bloqueado para este
+  estado e o `ReaderScreen` mostra o UnlockScreen. O botão
+  "Tentar de novo" da tela de erro passa a limpar a marca de
+  desbloqueio tentado (`load(..., resetUnlockAttempt = true)`),
+  para o usuário poder voltar ao WebView.
+- **Sem ciclo, erro honesto:** `retryAfterUnlock()` marca o
+  capítulo como "desbloqueio tentado" e recarrega; se continuar
+  bloqueado depois do desbloqueio, o leitor mostra, em português
+  claro, "Este capítulo continua bloqueado na fonte mesmo depois
+  do desbloqueio. Tenta de novo mais tarde ou abre o capítulo no
+  site da fonte." — sem o erro cru da exceção e sem repetir o
+  WebView em ciclo.
+- **Reaproveitamento do resolvedor 1.0.3:** o padrão é o mesmo
+  (WebView + guardar cookies + botão de concluir), mas o código
+  da 1.0.3 já não existe — o `CloudflareScreen`, o
+  `CloudflareStore` e a rota foram removidos na 1.0.5 com o
+  MangaDex — por isso a tela foi feita do zero, mais simples (sem
+  DataStore: os cookies vivem só no jar em memória) e genérica
+  (vale para qualquer fonte Mihon que lance "Locked chapter", não
+  só o Comikey). O `CloudflareInterceptor` continua pass-through.
+
+### 3. Limites honestos
+- Os cookies do desbloqueio vivem só em memória (o jar do
+  `NetworkHelper` não persiste): ao fechar o app, o desbloqueio
+  pode ter de ser repetido — a mesma limitação já documentada
+  para sessões das fontes. A própria WebView mantém os seus
+  cookies persistidos, mas o OkHttp continua a precisar da
+  sincronização a cada arranque.
+- Se o desbloqueio exigir algo que a WebView não resolve (ex.:
+  captcha que não carrega), só resta tentar noutra rede ou no
+  site da fonte — o app mostra isso na mensagem de erro.
+- Nada disto foi testado no aparelho: a tela UnlockScreen e o
+  `ReaderScreen` são Compose e só o GitHub Actions os valida;
+  o desbloqueio ao vivo (cookies do Comikey a chegarem ao
+  `getPageList`) só se prova no Edge 30 Pro dele.
+
+### 4. Verificação — compile-check + auditoria + teste JVM
+- Compile-check (`~/workspace/.compile-check/check-tradutor.sh`):
+  **EXIT=0, 66 ficheiros, 0 erros, 0 warnings** (64 na 1.0.7 +
+  os 2 ficheiros novos não-Compose: `LockedChapterException.kt`
+  e `WebViewCookieSync.kt`).
+- Auditoria dos 4 padrões limpa (grep + leitura): nenhum `const
+  val` novo (os existentes são literais); nenhum `launch` novo
+  (os do ReaderScreen já têm o import); nenhum smart cast em
+  propriedade delegada (os dois `by remember` do UnlockScreen só
+  são lidos/atribuídos); nenhuma sobrecarga nova com mesma
+  assinatura JVM.
+- Prova da deteção (teste JVM `/tmp/locked-test/Test.kt`, contra
+  as classes compiladas): **8/8** — a mensagem exata do print
+  dele detetada; a mesma mensagem embrulhada no wrapper do
+  adaptador detetada; na cadeia de causas detetada; a exceção
+  tipada deteta-se e preserva a URL; erro de rede, 404 e outro
+  IllegalStateException NÃO são confundidos com capítulo
+  bloqueado. A sincronização de cookies em si não dá para provar
+  na JVM (precisa do `CookieManager` do Android) — só no aparelho.
+
+### 5. Como testar no Edge 30 Pro
+1. Instalar o APK 1.0.8 (quando o agente principal publicar) e
+   confirmar em Mais > Sobre que diz 1.0.8.
+2. Abrir o capítulo bloqueado do Comikey — em vez do erro, tem
+   de abrir a tela "Capítulo bloqueado" com a WebView da página
+   do capítulo.
+3. Desbloquear na página (login/verificação) e tocar em "Já
+   desbloqueei — carregar capítulo" — o capítulo tem de carregar
+   sozinho, sem tocar em "Tentar de novo".
+4. Abrir um capítulo NÃO bloqueado (outra obra ou outro capítulo)
+   — tem de abrir direto no leitor, sem WebView.
+5. Se o capítulo continuar bloqueado depois do desbloqueio, tem
+   de aparecer a mensagem em português claro ("continua
+   bloqueado…"), não o erro cru nem a WebView em ciclo; tocar em
+   "Tentar de novo" nessa tela volta a abrir o WebView.
+
+### 6. Ficheiros da 1.0.8
+- Criados: `data/mihon/LockedChapterException.kt`,
+  `data/mihon/WebViewCookieSync.kt`,
+  `ui/screens/UnlockScreen.kt`.
+- Alterados: `app/build.gradle.kts` (1.0.8/vc9),
+  `eu/kanade/tachiyomi/network/NetworkHelper.kt`
+  (`addCookies()`), `data/mihon/MihonMangaSource.kt`
+  (deteção do locked + `chapterUrlFor()`),
+  `ui/viewmodel/ViewModels.kt` (`ReaderState.Locked`,
+  `retryAfterUnlock()`, `findLockedChapter()`),
+  `ui/screens/ReaderScreen.kt` (ramo Locked + retry com
+  `resetUnlockAttempt`), `ui/screens/SettingsScreen.kt` +
+  `ui/screens/MoreScreen.kt` (versão 1.0.8),
+  `data/mihon/MihonRuntime.kt` (defaults 1.0.8/vc9),
+  `README.md`, `docs/extensions-v1.md` (§10 nova),
+  `STATUS.md` (esta secção).
+- Fora do projeto (não publicado):
+  `~/workspace/.compile-check/check-tradutor.sh` (cabeçalho
+  1.0.7 → 1.0.8).
 
 ## 1.0.7 — tradução automática + deteção do idioma (28/12/2026)
 

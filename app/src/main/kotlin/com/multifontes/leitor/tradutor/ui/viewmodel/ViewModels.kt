@@ -17,6 +17,7 @@ package com.multifontes.leitor.tradutor.ui.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.multifontes.leitor.tradutor.data.mihon.LockedChapterException
 import com.multifontes.leitor.tradutor.data.repo.LibraryRepository
 import com.multifontes.leitor.tradutor.data.settings.Settings
 import com.multifontes.leitor.tradutor.data.settings.SettingsStore
@@ -428,6 +429,12 @@ sealed interface ReaderState {
         val chapter: Chapter,
         val pages: List<String>,
     ) : ReaderState
+    /**
+     * Capítulo bloqueado na fonte (1.0.8): precisa de desbloqueio
+     * em WebView antes de carregar — a tela mostra o UnlockScreen
+     * com [chapterUrl] em vez do erro.
+     */
+    data class Locked(val chapterUrl: String) : ReaderState
     data class Error(val message: String) : ReaderState
 }
 
@@ -496,9 +503,13 @@ class ReaderViewModel(
     private var lastShownPageUrl: String? = null
     private var lastShownPageIndex: Int = -1
 
-    fun load(workKey: String, chapterId: String) {
+    /** Capítulos em que o desbloqueio em WebView já foi tentado (1.0.8). */
+    private val unlockAttemptedChapters = mutableSetOf<String>()
+
+    fun load(workKey: String, chapterId: String, resetUnlockAttempt: Boolean = false) {
         currentWorkKey = workKey
         currentChapterId = chapterId
+        if (resetUnlockAttempt) unlockAttemptedChapters.remove(chapterId)
         _translations.value = emptyMap()
         _translationStatus.value = TranslationUiState.Idle
         translatingPages.clear()
@@ -517,11 +528,50 @@ class ReaderViewModel(
                 val pages = repository.chapterPages(chapter)
                 repository.updateProgress(workKey, chapter.number)
                 repository.recordHistory(workKey, chapter.number, chapter.name)
+                unlockAttemptedChapters.remove(chapterId)
                 ReaderState.Ready(full, chapters, chapter, pages)
             } catch (e: Exception) {
-                ReaderState.Error(errorMessage(e))
+                // 1.0.8 — capítulo bloqueado: abre o WebView de
+                // desbloqueio em vez do erro. Se o desbloqueio já foi
+                // tentado para este capítulo e continua bloqueado,
+                // mostra o motivo em português claro, sem o erro cru
+                // da exceção e sem repetir o WebView em ciclo.
+                val locked = findLockedChapter(e)
+                if (locked != null && chapterId !in unlockAttemptedChapters) {
+                    ReaderState.Locked(locked.chapterUrl)
+                } else if (locked != null) {
+                    ReaderState.Error(
+                        "Este capítulo continua bloqueado na fonte mesmo depois " +
+                            "do desbloqueio. Tenta de novo mais tarde ou abre o " +
+                            "capítulo no site da fonte.",
+                    )
+                } else {
+                    ReaderState.Error(errorMessage(e))
+                }
             }
         }
+    }
+
+    /**
+     * Depois de desbloquear no WebView (1.0.8): tenta carregar o
+     * capítulo de novo sozinho, sem o usuário ter de tocar em
+     * "Tentar de novo". Marca o capítulo como "desbloqueio tentado"
+     * para, se continuar bloqueado, mostrar o motivo em vez de
+     * voltar ao WebView em ciclo.
+     */
+    fun retryAfterUnlock(workKey: String, chapterId: String) {
+        unlockAttemptedChapters += chapterId
+        load(workKey, chapterId)
+    }
+
+    /** LockedChapterException na cadeia de causas, ou null. */
+    private fun findLockedChapter(e: Throwable): LockedChapterException? {
+        var current: Throwable? = e
+        while (current != null) {
+            if (current is LockedChapterException) return current
+            current = current.cause
+        }
+        return null
     }
 
     fun openChapter(chapter: Chapter) {
