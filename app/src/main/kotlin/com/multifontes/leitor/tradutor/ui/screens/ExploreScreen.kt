@@ -1,11 +1,9 @@
 // Explorar do Otaku Translate: busca por texto em todas as fontes
 // de mangá ativas + populares, com selo da fonte no cartão.
 //
-// Nota: a fonte MangaDex (SourceId.MANGADEX) ainda não existe na
-// camada de dados — a busca e os populares agregam as fontes ativas
-// de momento (embutidas + extensões). Quando o MangaDex chegar, o
-// selo passa a dizer "MangaDex" sem mudar esta tela (ver
-// sourceLabel em ui/components/WorkCard.kt).
+// 1.0.5: só extensões — sem fonte embutida. Sem extensão ativa,
+// os populares e a busca vêm vazios e a tela mostra o estado vazio
+// a pedir para instalar uma extensão (ver noActiveSources).
 package com.multifontes.leitor.tradutor.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.multifontes.leitor.tradutor.data.extensions.ExtensionRegistry
 import com.multifontes.leitor.tradutor.data.repo.LibraryRepository
 import com.multifontes.leitor.tradutor.model.Work
 import com.multifontes.leitor.tradutor.ui.components.EmptyState
@@ -100,7 +99,7 @@ fun ExploreScreen(
                 )
                 is ListState.Data -> {
                     if (currentPopular.items.isEmpty()) {
-                        EmptyState(message = "Nada popular por aqui.")
+                        EmptyState(message = noSourcesMessage())
                     } else {
                         WorkGrid(
                             works = currentPopular.items,
@@ -120,7 +119,13 @@ fun ExploreScreen(
                 )
                 is ListState.Data -> {
                     if (currentResults.items.isEmpty()) {
-                        EmptyState(message = "Nada encontrado para \"$query\".")
+                        EmptyState(
+                            message = if (ExtensionRegistry.activeMangaSources().isEmpty()) {
+                                noSourcesMessage()
+                            } else {
+                                "Nada encontrado para \"$query\"."
+                            },
+                        )
                     } else {
                         WorkGrid(
                             works = currentResults.items,
@@ -132,6 +137,14 @@ fun ExploreScreen(
         }
     }
 }
+
+/** Mensagem do estado vazio: sem fontes ou sem resultados. */
+private fun noSourcesMessage(): String =
+    if (ExtensionRegistry.activeMangaSources().isEmpty()) {
+        "Nenhuma fonte ativa — instala uma extensão em Mais > Extensões."
+    } else {
+        "Nada popular por aqui."
+    }
 
 @Composable
 private fun WorkGrid(

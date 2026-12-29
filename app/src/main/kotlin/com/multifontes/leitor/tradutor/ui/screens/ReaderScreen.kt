@@ -102,7 +102,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.multifontes.leitor.tradutor.data.api.ApiClient
 import com.multifontes.leitor.tradutor.data.api.MangaSource
-import com.multifontes.leitor.tradutor.data.api.Sources
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionRegistry
 import com.multifontes.leitor.tradutor.data.repo.LibraryRepository
 import com.multifontes.leitor.tradutor.data.settings.SettingsStore
@@ -221,8 +220,9 @@ fun ReaderScreen(
 private fun mangaSourceFor(workKey: String): MangaSource? {
     val (source, id) = parseWorkKey(workKey)
     return when (source) {
-        SourceId.MANGADEX -> Sources.mangaDex
-        // Fontes legadas removidas na 1.0.0 — sem leitor de texto.
+        // Fontes removidas (MangaDex na 1.0.5; MANGAFLIX/MANHASTRO/
+        // ANIMEFIRE na 1.0.0) — sem leitor de texto.
+        SourceId.MANGADEX -> null
         SourceId.MANGAFLIX -> null
         SourceId.MANHASTRO -> null
         SourceId.ANIMEFIRE -> null

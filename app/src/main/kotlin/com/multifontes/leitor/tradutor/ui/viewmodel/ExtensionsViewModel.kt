@@ -5,7 +5,7 @@
 //   addRepo(ExtensionRepo(url, name)), removeRepo(url),
 //   setEnabled(packageName, enabled).
 // - ExtensionRegistry.extensionInfos(context): List<ExtensionInfo> —
-//   suspend, já inclui as embutidas (builtIn = true) primeiro.
+//   suspend (1.0.5: sem embutidas).
 // - ExtensionInfo(manifest, installed, enabled, builtIn); o manifesto
 //   traz name, packageName, version, language.
 // - ExtensionRegistry.refresh(context): reativa as fontes após mudar

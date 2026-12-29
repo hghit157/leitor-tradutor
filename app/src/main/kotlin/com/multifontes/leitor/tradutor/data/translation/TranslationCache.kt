@@ -3,7 +3,7 @@
 // Uma página traduzida não se traduz duas vezes: voltar a uma página
 // já vista (ou rodar o aparelho) lê daqui em vez de gastar OCR +
 // tradução outra vez. Chave "chapterId:pageIndex" — o capítulo é o
-// id do capítulo do MangaDex (ou da extensão) e o índice é a posição
+// id do capítulo da extensão e o índice é a posição
 // da página na lista de `chapterPages()`.
 //
 // LRU com máx. 20 páginas: ao passar do limite, a página menos usada

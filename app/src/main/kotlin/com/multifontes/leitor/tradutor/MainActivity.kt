@@ -6,8 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import com.multifontes.leitor.tradutor.data.cloudflare.CloudflareCookies
-import com.multifontes.leitor.tradutor.data.cloudflare.CloudflareStore
 import com.multifontes.leitor.tradutor.data.extensions.ExtensionRegistry
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,7 +65,7 @@ class MainActivity : ComponentActivity() {
         // no instalador do sistema enquanto o app estava em segundo
         // plano. Sem isto as extensões só entravam nas listas depois
         // de um toggle na tela de Extensões. Falha silenciosa: o app
-        // continua só com as fontes embutidas.
+        // fica sem fontes.
         lifecycleScope.launch {
             runCatching { ExtensionRegistry.refresh(applicationContext) }
         }
@@ -75,13 +73,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 1.0.3: carregar o cookie cf_clearance guardado para a
-        // memória — o ApiClient precisa dele sem ter Context.
-        lifecycleScope.launch {
-            runCatching {
-                CloudflareCookies.cookieHeader = CloudflareStore(applicationContext).load()
-            }
-        }
         val repository = LibraryRepository(DatabaseProvider.get(this).libraryDao())
         val shortcutWorkKey = intent.getStringExtra(EXTRA_WORK_KEY)
         val shortcutChapterId = intent.getStringExtra(EXTRA_CHAPTER_ID)

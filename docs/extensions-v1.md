@@ -22,14 +22,14 @@ FileProvider).
 
 Faz: descobrir APKs de extensão instalados, ativar/desativar cada
 um, e listar/buscar/detalhar/ler capítulos de mangá/manhwa das
-fontes ativas junto à embutida (MangaDex, em inglês).
+fontes ativas (1.0.5: sem fonte embutida — só extensões).
 
 Não faz: fontes de anime por extensão; download de extensão
 a partir de repositório **no formato próprio v1** (a lista de
 repositórios v1 é só guardada, a instalação é manual pelo
 instalador do sistema — o download por URL existe só para os
 repositórios Mihon/Komikku, ver secção 6); login, token ou
-qualquer credencial na extensão; conteúdo +18 (filtrado no host,
+qualquer credencial na extensão; conteúdo +18 (1.0.5: sem filtro, por decisão do usuário),
 a extensão não consegue contornar); executar extensões
 pré-1.6 (RxJava) nem extensões privadas (`.ext`) — ver secção 7.
 
@@ -117,14 +117,14 @@ Notas:
   `"work"`).
 - `isAdult: true` faz a obra sumir das listas e bloqueia os
   detalhes — o filtro é do host. Uma extensão que marque tudo como
-  `false` e sirva +18 na mesma está a violar o contrato; o host não
+  `false` e sirva +18 na mesma — 1.0.5: o host já não filtra +18;
   tem como detetar isso sem ler o conteúdo.
 - Campos desconhecidos são ignorados (`ignoreUnknownKeys = true`).
 - Falha de rede/HTTP nas listas de EXTENSÃO devolve lista vazia
-  no host; na fonte EMBUTIDA (MangaDex) o erro sobe para a UI com
+  no host; 1.0.5: sem fonte embutida, o erro de qualquer fonte
   retry (1.0.1 — nunca lista vazia a fingir que não há resultados).
   Em detalhes/páginas, erro com retry. O host usa o mesmo
-  User-Agent de navegador das fontes embutidas.
+  User-Agent de navegador das fontes de extensão.
 
 ## 3. Como testar (sem APK de exemplo publicado)
 
@@ -137,11 +137,11 @@ secção 2. Passos no aparelho:
 2. No Otaku Translate, abrir a tela de extensões (UI da 1.0.0),
    confirmar que a extensão aparece como instalada e ativá-la.
 3. A UI chama `ExtensionRegistry.refresh(context)`; a partir daí,
-   Buscar/Início incluem a fonte nova (embutidas primeiro).
+   Buscar/Início incluem a fonte nova.
 4. Desativar volta a esconder a fonte; desinstalar o APK faz a
    extensão sumir da lista (o host só descobre o instalado).
 
-Sem extensão instalada, nada muda no app: a embutida (MangaDex)
+Sem extensão instalada, o catálogo fica vazio: sem embutida (1.0.5),
 funciona como antes.
 
 ## 4. Próxima fonte da fila: Vegitoons
@@ -200,7 +200,7 @@ pediu reutilizar as extensões já instaladas; sem ela o
 `getInstalledPackages` esconde pacotes; o app só usa a lista
 para encontrar pacotes de extensão que o usuário ativar;
 distribui-se por APK no GitHub, não pela Play Store). Entradas
-`nsfw=1` do índice são filtradas (nada de +18).
+`nsfw=1` do índice NÃO são filtradas desde a 1.0.5 (sem filtro, por decisão do usuário).
 
 ## 7. Runtime Mihon/Komikku (1.0.2) — como funciona
 
@@ -223,7 +223,8 @@ pacotes de extensão instalados (meta-data
 como Float com tolerância, porque 1.6f convertido a Double é
 1.600000023841858 e a comparação exata rejeitava todas as
 extensões), verifica as assinaturas
-SHA-256 e o conteúdo adulto, e instancia a fonte com um
+SHA-256 (1.0.5: sem verificação de conteúdo adulto) e instancia
+a fonte com um
 `ChildFirstClassLoader` (subclasse de `PathClassLoader`, funciona
 no minSdk 26; whitelist parent-first para os pacotes que o host
 fornece: `eu.kanade.tachiyomi.*`, `okhttp3.`, `okio.`, `kotlin.*`,
@@ -233,16 +234,16 @@ fornece: `eu.kanade.tachiyomi.*`, `okhttp3.`, `okio.`, `kotlin.*`,
 no Injekt antes de carregar — é o que o dex da extensão lê.
 `MihonMangaSource` adapta a fonte para o `MangaSource` interno
 (id `mihon:<pacote>:<id>`); uma extensão que falhar ao carregar
-não quebra as outras nem o MangaDex. Os headers da fonte
+não quebra as outras. Os headers da fonte
 (Referer + User-Agent) vão para o Coil no leitor.
 
 Segurança (honesta): executa-se código da extensão dentro do
 processo do app, como no Mihon/Komikku — sem sandbox. Por isso
 só carregam APKs que o usuário instalou E ativou com o diálogo
-de confiança; APKs sem assinatura não carregam; extensões
-adultas (`nsfw=1` ou `contentWarning=2`) não carregam; MIXED
-(ex.: o próprio MangaDex) carrega, com filtro por obra no
-adaptador. Nada é executado sem o usuário ter instalado.
+de confiança; APKs sem assinatura não carregam; 1.0.5: extensões
+adultas (`nsfw=1` ou `contentWarning=2`) carregam como as outras,
+sem filtro nenhum — decisão do usuário (28/12/2026, 21:09). Nada
+é executado sem o usuário ter instalado.
 
 Verificação: compile-check local EXIT=0 (65 ficheiros, 0 erros,
 0 warnings) + teste de ligação na JVM com o dex REAL do MangaDex
@@ -256,9 +257,19 @@ Limites conhecidos da 1.0.2: só lib 1.6 (sem pontes legadas
 RxJava — extensões pré-1.6 não carregam); sem extensões privadas
 (`.ext`); sem tela de configurações da fonte (a extensão usa os
 valores por omissão); o `CloudflareInterceptor` do cliente das
-fontes continua pass-through, mas a 1.0.3 acrescenta o resolvedor
-da app (Mais > Resolver Cloudflare, WebView com cf_clearance —
-ver `STATUS.md` 1.0.3); sem filtro de idioma — extensões
-multi-idioma (MangaDex, 66 fontes) carregam todas as fontes e o
+fontes continua pass-through (o resolvedor da app da 1.0.3 e o
+MangaDex foram removidos na 1.0.5); sem filtro de idioma —
+extensões multi-idioma carregam todas as fontes e o
 mesmo título pode repetir-se na busca; só a 1ª página nas listas;
 `getFilterList` com `supportsFilterFetching` não testado ao vivo.
+
+## 8. 1.0.5 — sem MangaDex, sem filtro (28/12/2026)
+
+Decisão do usuário (21:09): desistir do MangaDex e aceitar TODAS
+as extensões instaladas, sem filtro nenhum, só para testar se
+aparecem e funcionam. Removidos: `MangaDexApi`, a tela/rota
+"Resolver Cloudflare", o `CloudflareStore` e o cookie
+cf_clearance; `Sources.mangaSources` vazio; `ExtensionRegistry`
+sem `builtInInfos`. Sem filtro de conteúdo adulto no loader, no
+índice de repo, no adaptador Mihon, na extensão v1 e no
+repositório. Ver `STATUS.md` 1.0.5.

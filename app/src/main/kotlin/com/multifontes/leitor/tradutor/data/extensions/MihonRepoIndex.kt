@@ -167,7 +167,8 @@ object MihonRepoIndex {
     }
 
     /**
-     * Busca o índice do repo e devolve as extensões (sem nsfw).
+     * Busca o índice do repo e devolve as extensões (1.0.5: sem
+     * filtro de nsfw, por decisão do usuário — 28/12/2026, 21:09).
      * Tenta cada URL candidata por ordem; a primeira que devolver
      * JSON válido e não vazio ganha. Lança a última exceção quando
      * nenhuma funcionar — a UI mostra o erro sem quebrar a tela.
@@ -180,7 +181,7 @@ object MihonRepoIndex {
             try {
                 val body = ApiClient.getJson(candidate)
                 val entries = parseIndex(body)
-                    .filter { it.nsfw != 1 && it.pkg.isNotBlank() && it.name.isNotBlank() }
+                    .filter { it.pkg.isNotBlank() && it.name.isNotBlank() }
                 if (entries.isEmpty()) continue
                 val base = candidate.substringBeforeLast('/')
                 return entries.map { entry ->

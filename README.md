@@ -1,16 +1,17 @@
-# Otaku Translate — 1.0.0
+# Otaku Translate — 1.0.5
 
 Leitor de mangá com UM objetivo: **traduzir com IA no aparelho, em
-tempo real, capítulos em inglês do MangaDex** (mais à frente que as
-traduções PT-BR). Sem anime, sem +18. Layout Komikku.
+tempo real, capítulos das extensões instaladas**. Sem anime.
+Layout Komikku. 1.0.5: sem MangaDex e sem filtro de conteúdo —
+só extensões (ver STATUS.md).
 
 Pacote `com.multifontes.leitor.tradutor`, instala ao lado do Otaku Life
 e do Otaku Life Teste sem apagar nenhum dos dois.
 
 ## O que faz a v1
 
-- Catálogo do **MangaDex** (inglês): populares, últimos lançamentos,
-  busca, detalhes e capítulos — API pública, sem login.
+- Catálogo das **extensões instaladas** (Mihon/Komikku e v1):
+  populares, últimos lançamentos, busca, detalhes e capítulos.
 - Tradução no aparelho, grátis: **ML Kit OCR + ML Kit Translate**
   (OCR bundled no APK; modelo de tradução en→pt baixado sob demanda
   via Play Services). O overlay tocável é da UI.
@@ -25,8 +26,8 @@ e do Otaku Life Teste sem apagar nenhum dos dois.
 - Anime (sem player, sem Media3/libmpv), novel só-texto, downloads
   offline, backup `.tachibk`, OPDS, sincronização WebDAV, trackers,
   estatísticas, upscaling, deteção de balões por ONNX.
-- Nada de conteúdo +18: o MangaDex já filtra na API (só
-  safe/suggestive) e o repositório descarta qualquer obra adulta.
+- 1.0.5: sem filtro de conteúdo, por decisão do usuário — todas
+  as extensões instaladas carregam, incluindo as adultas.
 
 ## Stack
 
@@ -42,7 +43,8 @@ e do Otaku Life Teste sem apagar nenhum dos dois.
 
 ## Fontes
 
-Só o MangaDex embutido. As outras fontes chegam por extensões v1.
+1.0.5: sem fonte embutida — o MangaDex foi removido. Todas as
+fontes chegam por extensões (Mihon/Komikku instaladas ou v1).
 A Vegitoons continua por confirmar (sem URL inventada) — ver
 `docs/extensions-v1.md` §4.
 

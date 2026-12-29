@@ -14,7 +14,7 @@
 //   3. translator.translatePage(bitmap, "en", "pt") — devolve as caixas
 //      normalizadas 0..1; a UI desenha o overlay por cima da página.
 //      O par é por chamada; o par por omissão do app é en->pt (capítulos
-//      do MangaDex em inglês). "en" cai no reconhecedor latino
+//      da fonte). "en" cai no reconhecedor latino
 //      (ocrScriptFor) e isSupportedPair("en", "pt") é true — verificado
 //      em TranslationLanguages.
 //

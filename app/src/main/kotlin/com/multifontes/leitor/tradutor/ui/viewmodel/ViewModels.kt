@@ -5,7 +5,7 @@
 // favoritesFlow/isFavorite/toggleFavorite/removeFavorite/getProgress/
 // updateProgress/recordHistory/historyFlow/popularManga/latestManga/
 // searchManga/searchAllManga/mangaDetails/chapterPages/isAdult.
-// Fonte embutida: MangaDex (SourceId.MANGADEX) + extensões v1
+// Fontes: só extensões (1.0.5, sem embutida).
 // (SourceId.EXTENSION). Nada aqui chama métodos de anime, DownloadManager,
 // TrackerStore, FeedRepository, StatsRepository, MergeManager,
 // MigrationManager, WebDAV ou OPDS.

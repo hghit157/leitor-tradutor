@@ -1,12 +1,14 @@
 // Contratos das fontes, usados pela UI (Home/Search/Details/Reader).
-// Otaku Translate 1.0.0: só uma fonte embutida, o MangaDex (inglês).
-// As outras fontes chegam por extensões v1 (ver ExtensionRegistry).
+// Otaku Translate 1.0.5: SEM fonte embutida — o MangaDex foi
+// removido por decisão do usuário (28/12/2026, 21:09). Todas as
+// fontes chegam por extensões (v1 ou Mihon/Komikku instaladas);
+// sem extensão ativa, o catálogo fica vazio (ver ExtensionRegistry).
 package com.multifontes.leitor.tradutor.data.api
 
 import com.multifontes.leitor.tradutor.model.Chapter
 import com.multifontes.leitor.tradutor.model.Work
 
-/** Fonte de mangá/manhwa (MangaDex embutido, ou uma extensão v1). */
+/** Fonte de mangá/manhwa (uma extensão v1 ou Mihon). */
 interface MangaSource {
     /** Populares (page ignorado quando a API não pagina — devolve a lista toda). */
     suspend fun popular(page: Int): List<Work>
@@ -42,10 +44,8 @@ interface MangaSource {
     fun pageHeaders(chapter: Chapter): Map<String, String> = emptyMap()
 }
 
-/** As fontes do app, já instanciadas. Só o MangaDex embutido — nada de anime, nada +18. */
+/** As fontes do app, já instanciadas. 1.0.5: nenhuma embutida. */
 object Sources {
-    val mangaDex: MangaSource = MangaDexApi()
-
-    /** Fontes de mangá/manhwa embutidas (para a busca em "Todas"). */
-    val mangaSources: List<MangaSource> = listOf(mangaDex)
+    /** Fontes de mangá/manhwa embutidas — vazia desde a 1.0.5. */
+    val mangaSources: List<MangaSource> = emptyList()
 }

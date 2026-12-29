@@ -1,6 +1,7 @@
 // Modelos da camada de dados do "Otaku Translate" 1.0.0.
 // Contratos partilhados pelas telas, pelo repositório e pela biblioteca.
-// Só uma fonte embutida: MANGADEX — mais EXTENSION (v1), para as fontes
+// Fontes: MANGADEX é legado (removido na 1.0.5, mantido para
+// favoritos antigos) — mais EXTENSION (v1), para as fontes
 // de extensão. MANGAFLIX/MANHASTRO/ANIMEFIRE ficam no enum só para não
 // partir chaves antigas guardadas no banco ("FONTE:id"); não são usados.
 // Nada de conteúdo +18.
@@ -41,7 +42,8 @@ data class Work(
     /** Nota da obra quando a fonte a devolve (ex. AnimeFire); null quando não há. */
     val rating: Float? = null,
     /**
-     * Obra adulta (+18). Só as fontes legadas a preenchiam; o MangaDex
+     * Obra adulta (+18). 1.0.5: sem filtro — o campo fica só
+     * como informação; nenhuma fonte o preenche de momento.
      * já filtra na API (só safe/suggestive) e fica sempre false. O
      * repositório filtra tudo o que tem isto a true — nada de +18 no
      * app, sem exceções.

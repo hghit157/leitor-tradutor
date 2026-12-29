@@ -1,7 +1,7 @@
 // Normalização dos ids de obra entre o backup .tachibk e as APIs.
 //
 // LEGADO na 1.0.0: a importação de backup foi removida e nenhuma fonte
-// atual usa isto (o MangaDex usa o id da API tal como vem da lista; a
+// atual usa isto (legado: o MangaDex usava o id da API tal como vem da lista; a
 // extensão usa "<extensão>::<remoto>"). Mantido só para favoritos
 // antigos guardados com o caminho do site — a normalização acontece só
 // no momento da chamada à API, para não duplicar favoritos nem precisar

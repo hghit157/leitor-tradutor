@@ -263,7 +263,7 @@ private fun DetailsContent(
             }
         } else {
             // Mais recentes primeiro; o título do capítulo vem da
-            // fonte em inglês (MangaDex) — é o texto a traduzir.
+            // fonte da extensão — é o texto a traduzir.
             items(chapters.sortedByDescending { it.number }, key = { it.id }) { chapter ->
                 ChapterRow(
                     chapter = chapter,

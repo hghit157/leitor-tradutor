@@ -1,4 +1,92 @@
-# STATUS — Otaku Translate 1.0.4
+# STATUS — Otaku Translate 1.0.5
+
+## 1.0.5 — sem MangaDex + todas as extensões, sem filtro nenhum (28/12/2026)
+
+Versão **1.0.5 / versionCode 6**. **NADA publicado no GitHub —
+fix pronto localmente; a publicação fica para o agente
+principal.** Otaku Life normal e Otaku Life Teste intocados.
+
+Decisão do usuário (28/12/2026 às 21:09, confirmada por ele):
+desistir do MangaDex e aceitar TODAS as extensões Mihon
+instaladas de uma vez, sem filtro nenhum, só para testar se
+aparecem e funcionam.
+
+### 1. MangaDex removido
+- Removido: `data/api/MangaDexApi.kt` (apagado), a tela/rota
+  "Resolver Cloudflare" (`ui/screens/CloudflareScreen.kt`,
+  apagada; rota `cloudflare` e link em Mais removidos do
+  `NavGraph`/`MoreScreen`), `data/cloudflare/CloudflareStore.kt`
+  (apagado, pasta removida) e o carregamento do cookie no
+  `MainActivity`. `Sources.mangaSources` ficou vazio — sem fonte
+  embutida; `ExtensionRegistry.activeMangaSources()` agrega só as
+  extensões ativas. `SourceId.MANGADEX` continua no enum só para
+  favoritos antigos não quebrarem (details/páginas/leitor de texto
+  dessas obras dão "Fonte removida").
+- `ApiClient` continua (usado pelas extensões v1 e pelo índice de
+  repo), mas sem deteção de HTML nem cookie Cloudflare.
+- A tradução por IA (OCR + ML Kit) continua como está — funciona
+  nas páginas das fontes de extensão.
+- Explorar sem extensão ativa: os Populares e a busca vêm vazios e
+  a tela mostra "Nenhuma fonte ativa — instala uma extensão em
+  Mais > Extensões."
+
+### 2. Todas as extensões, sem filtro nenhum
+- Removido o bloqueio de extensões adultas em
+  `MihonExtensionLoader` (nsfw=1 / contentWarning=2 carregam como
+  as outras) e o filtro `nsfw != 1` no `MihonRepoIndex` (o índice
+  passa a listar extensões nsfw também).
+- Removidos os filtros de obra adulta: `MihonMangaSource`
+  (contentRating Adults nas listas e nos detalhes),
+  `GenericApiSource` (isAdult nas listas e nos detalhes) e
+  `LibraryRepository` (filtro nas listas, throws em favoritos e
+  detalhes). `Work.isAdult` continua no modelo só como campo, sem
+  filtrar nada. Os toggles por extensão continuam (o usuário
+  liga/desliga cada uma).
+
+### 3. Verificação
+- Compile-check local: **EXIT=0, 64 ficheiros, 0 erros,
+  0 warnings** (`~/workspace/.compile-check/check-tradutor.sh`).
+- Auditoria dos 4 padrões limpa: `const val` só literais (o único
+  caso é `ACTION_EXTENSION_SOURCE = ExtensionManifest.…`, referência
+  a outro const — pré-existente); sem smart cast em propriedade
+  delegada; sem choque de assinatura JVM; o único `launch` sem
+  import de coroutines é o `apkPicker.launch(...)`
+  (ActivityResultLauncher, falso positivo já conhecido). Compose só
+  é validado pelo GitHub Actions.
+
+### 4. Teste no Edge 30 Pro (passo a passo)
+1. Instalar a APK 1.0.5 e confirmar em Mais > Sobre que diz 1.0.5.
+2. Mais > Extensões: Argos Scan, Comikey, MultiFontes, Manga Flix,
+   Leitura Manga, Kagane, Hunters Scans e HipercooL têm de carregar
+   SEM "Extensão adulta — bloqueada" (toggle ligado, sem
+   "Não carregou").
+3. Explorar: os Populares têm de trazer obras das extensões ativas.
+4. Buscar: procurar um título PT-BR de uma das extensões — tem de
+   trazer resultados.
+5. Sem MangaDex em lado nenhum: sem linha "MangaDex" nas Extensões,
+   sem "Resolver Cloudflare" em Mais.
+6. Abrir uma obra de extensão, ver capítulos e ler uma página com
+   tradução ("Traduzir página").
+
+### 5. Ficheiros da 1.0.5
+- Apagados: `data/api/MangaDexApi.kt`,
+  `data/cloudflare/CloudflareStore.kt`,
+  `ui/screens/CloudflareScreen.kt`.
+- Alterados: `app/build.gradle.kts` (1.0.5/vc6),
+  `data/api/Sources.kt` (sem embutida),
+  `data/api/ApiClient.kt` (sem Cloudflare),
+  `data/repo/LibraryRepository.kt` (só extensões, sem filtro),
+  `data/extensions/ExtensionRegistry.kt` (sem builtInInfos),
+  `data/extensions/MihonRepoIndex.kt` (sem filtro nsfw),
+  `data/extensions/GenericApiSource.kt` (sem filtro adulto),
+  `data/mihon/MihonExtensionLoader.kt` (sem bloqueio adulto),
+  `data/mihon/MihonMangaSource.kt` (sem filtro adulto),
+  `MainActivity.kt` (sem cookie), `ui/nav/NavGraph.kt` (sem rota),
+  `ui/screens/MoreScreen.kt` (sem linha Cloudflare, Sobre 1.0.5),
+  `ui/screens/ExploreScreen.kt` (estado vazio sem fontes),
+  `ui/screens/ReaderScreen.kt` (MANGADEX sem leitor de texto),
+  `ui/screens/SettingsScreen.kt` (Sobre 1.0.5),
+  `README.md`, `docs/extensions-v1.md`, `STATUS.md` (esta secção).
 
 ## 1.0.4 — fix lib Mihon 1.6 rejeitada + instrução Cloudflare no erro genérico (28/12/2026)
 

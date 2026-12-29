@@ -1,15 +1,13 @@
 // Adaptador Source (Tachiyomi) -> MangaSource (app).
 //
 // Uma instância por FONTE de uma extensão Mihon/Komikku (um pacote
-// pode trazer várias fontes — ex.: o MangaDex traz uma por idioma).
+// pode trazer várias fontes — ex.: uma por idioma).
 // O id da fonte no app é "mihon:<pacote>:<id da fonte>" e compõe o
 // Work.id como "<id da fonte>::<url remota>", igual às extensões
 // v1 — o repositório resolve tudo pelo prefixo, sem mudar o banco.
 //
-// REGRAS DURAS (iguais às outras fontes):
-// - Sem +18: obras com contentRating Adults são descartadas nas
-//   listas e details() lança IllegalStateException. O filtro é do
-//   host — a extensão não o contorna.
+// REGRAS (1.0.5: sem filtro de conteúdo adulto, por decisão do
+// usuário — 28/12/2026, 21:09):
 // - Uma fonte que falha não derruba as outras: nas listas, o erro
 //   propaga-se para o repositório, que isola por fonte (ver
 //   LibraryRepository.aggregateManga); em details()/pages() a falha
@@ -49,7 +47,7 @@ class MihonMangaSource(
     /** Id desta fonte no app ("mihon:<pacote>:<id>"). */
     val extensionId: String = extensionIdFor(packageName, source.id)
 
-    /** Nome a mostrar no selo da obra ("MangaDex (en)"). */
+    /** Nome a mostrar no selo da obra (ex.: "Manga Flix (pt)"). */
     val displayName: String = run {
         val lang = (source as? CatalogueSource)?.lang.orEmpty()
         if (lang.isBlank()) source.name else "${source.name} ($lang)"
@@ -91,9 +89,6 @@ class MihonMangaSource(
         val full = runCatching { update.manga() }.getOrElse { error ->
             throw Exception("Fonte $displayName: falha ao carregar detalhes ($error)")
         }
-        if (full.contentRating == SManga.ContentRating.Adults) {
-            throw IllegalStateException("Conteúdo adulto bloqueado")
-        }
         val chapters = runCatching { update.chapters() }.getOrElse { error ->
             throw Exception("Fonte $displayName: falha ao carregar capítulos ($error)")
         }.mapNotNull { it.toChapter(work.id) }
@@ -103,7 +98,6 @@ class MihonMangaSource(
             title = full.title.ifBlank { work.title },
             totalChapters = chapters.size,
         ) ?: work.copy(totalChapters = chapters.size)
-        if (fullWork.isAdult) throw IllegalStateException("Conteúdo adulto bloqueado")
         return fullWork to chapters
     }
 
@@ -145,9 +139,8 @@ class MihonMangaSource(
     private fun safeFilterList(): FilterList =
         runCatching { source.getFilterList() }.getOrDefault(FilterList())
 
-    /** SManga -> Work do app; null quando é adulta (filtrada). */
+    /** SManga -> Work do app. 1.0.5: sem filtro de conteúdo adulto. */
     private fun SManga.toWork(): Work? {
-        if (contentRating == SManga.ContentRating.Adults) return null
         val cover = thumbnail_url?.let { resolveUrl(it) }
         val detailUrl = runCatching {
             (source as? HttpSource)?.getMangaUrl(this)

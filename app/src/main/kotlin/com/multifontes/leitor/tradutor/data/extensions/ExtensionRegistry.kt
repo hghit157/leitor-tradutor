@@ -1,15 +1,14 @@
-// Registo das fontes de mangá ativas (v1 + Mihon 1.0.2): embutidas +
-// extensões.
+// Registo das fontes de mangá ativas (v1 + Mihon 1.0.2): só extensões.
 //
-// Junta a fonte embutida (MangaDex, sempre ativa, marcada builtIn e
-// não desinstalável) com as GenericApiSource das extensões v1
-// ATIVADAS e com as MihonMangaSource das extensões Mihon/Komikku
-// ATIVADAS (uma por fonte do pacote — ex.: o MangaDex traz uma por
-// idioma). O mapa em memória é preenchido por [refresh] (a UI
-// chama-o ao arrancar e quando o utilizador muda as extensões);
-// enquanto não for chamado, só existem as embutidas — o repositório
-// nunca fica sem fontes por a UI ainda não ter refrescado. As fontes
-// embutidas ficam sempre PRIMEIRO nas listas.
+// 1.0.5: o MangaDex embutido foi removido por decisão do usuário
+// (28/12/2026, 21:09) — sem fonte embutida, sem builtIn. As fontes
+// ativas são as GenericApiSource das extensões v1 ATIVADAS e as
+// MihonMangaSource das extensões Mihon/Komikku ATIVADAS (uma por
+// fonte do pacote). O mapa em memória é preenchido por [refresh]
+// (a UI chama-o ao arrancar e quando o utilizador muda as
+// extensões); enquanto não for chamado, o mapa está vazio — sem
+// extensão ativa, o catálogo fica vazio (a Explorar mostra o estado
+// vazio a pedir para instalar uma extensão).
 //
 // O LibraryRepository lê este registo (sem Context): é assim que
 // popular/latest/search incluem as extensões e details()/pages()
@@ -27,7 +26,6 @@ package com.multifontes.leitor.tradutor.data.extensions
 
 import android.content.Context
 import com.multifontes.leitor.tradutor.data.api.MangaSource
-import com.multifontes.leitor.tradutor.data.api.Sources
 import com.multifontes.leitor.tradutor.data.mihon.MihonExtensionLoader
 import com.multifontes.leitor.tradutor.data.mihon.MihonLoadResult
 import com.multifontes.leitor.tradutor.data.mihon.MihonMangaSource
@@ -58,9 +56,9 @@ object ExtensionRegistry {
     fun activeExtensionSources(): List<MangaSource> =
         extensionSources.values.toList()
 
-    /** Todas as fontes de mangá ativas: embutidas primeiro, extensões depois. */
+    /** Todas as fontes de mangá ativas: só extensões (1.0.5, sem embutida). */
     fun activeMangaSources(): List<MangaSource> =
-        Sources.mangaSources + activeExtensionSources()
+        activeExtensionSources()
 
     /** Fonte de uma extensão pelo id dela (null quando não está ativa). */
     fun sourceForExtensionId(extensionId: String): MangaSource? =
@@ -89,8 +87,7 @@ object ExtensionRegistry {
      * Redescobre as extensões instaladas e reativa só as que estão
      * ativadas no ExtensionStore. A UI chama isto ao arrancar o app
      * e depois de ativar/desativar/instalar/desinstalar uma extensão.
-     * Nunca lança: sem extensões, o mapa fica vazio e as embutidas
-     * continuam a funcionar.
+     * Nunca lança: sem extensões, o mapa fica vazio.
      */
     suspend fun refresh(context: Context) {
         val store = ExtensionStore(context)
@@ -126,11 +123,11 @@ object ExtensionRegistry {
     }
 
     /**
-     * Estado de todas as extensões conhecidas: embutidas primeiro,
-     * depois as de APK descobertas (instaladas) e as Mihon/Komikku
-     * instaladas. Uma extensão desativada aparece com enabled =
-     * false; uma desinstalada não aparece (a descoberta só vê o que
-     * está instalado). Se ainda não houve refresh, faz um primeiro.
+     * Estado de todas as extensões conhecidas: as de APK descobertas
+     * (instaladas) e as Mihon/Komikku instaladas. Uma extensão
+     * desativada aparece com enabled = false; uma desinstalada não
+     * aparece (a descoberta só vê o que está instalado). Se ainda
+     * não houve refresh, faz um primeiro. 1.0.5: sem embutidas.
      */
     suspend fun extensionInfos(context: Context): List<ExtensionInfo> {
         if (mihonResults == null || mihonDiscovered == null) {
@@ -141,7 +138,7 @@ object ExtensionRegistry {
             .getOrDefault(emptySet())
         val discovered = runCatching { ExtensionDiscovery.discover(context) }
             .getOrDefault(emptyList())
-        val infos = builtInInfos().toMutableList()
+        val infos = mutableListOf<ExtensionInfo>()
         val seen = HashSet<String>()
         for (manifest in discovered) {
             if (!seen.add(manifest.id)) continue
@@ -198,22 +195,4 @@ object ExtensionRegistry {
             baseUrl = "",
         )
     }
-
-    /** Infos da fonte embutida (manifesto sintético, sempre ativa). */
-    fun builtInInfos(): List<ExtensionInfo> = listOf(
-        ExtensionInfo(
-            manifest = ExtensionManifest(
-                id = "mangadex",
-                name = "MangaDex",
-                language = "en",
-                version = "embutida",
-                versionCode = 1,
-                packageName = "com.multifontes.leitor.tradutor",
-                baseUrl = "https://api.mangadex.org",
-            ),
-            installed = true,
-            enabled = true,
-            builtIn = true,
-        ),
-    )
 }

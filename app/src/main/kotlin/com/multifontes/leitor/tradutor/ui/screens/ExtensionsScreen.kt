@@ -1,6 +1,6 @@
 // Tela de Extensões (1.5.0) — visual teal como os Ajustes C.
 //
-// Secções: Instaladas (embutidas com selo "Embutida" + extensões com
+// Secções: Instaladas (1.0.5: sem embutidas, só extensões com
 // toggle e Desinstalar), Repositórios (adicionar/remover; sem URL de
 // terceiros inventada — a lista começa vazia), Extensões do
 // repositório Mihon/Komikku (índice index.min.json do repo, com

@@ -16,11 +16,8 @@
 //   Em /details/{id} aceita-se também { "works": [Work] } com um só
 //   elemento em vez de "work" (tolerância; o contrato é "work").
 //
-// REGRAS DURAS:
-// - Sem +18: qualquer obra com isAdult = true é descartada nas
-//   listas e details() lança IllegalStateException — igual às
-//   fontes embutidas. A extensão NÃO pode contornar isto: o filtro
-//   é do host, não da extensão.
+// REGRAS DURAS (1.0.5: sem filtro de conteúdo adulto, por decisão
+// do usuário — 28/12/2026, 21:09):
 // - Falha de rede/parse nas LISTAS (popular/latest/search) devolve
 //   lista vazia — nunca crash, nunca derruba as fontes embutidas
 //   (o repositório ainda isola por fonte). Em details()/pages() a
@@ -129,7 +126,6 @@ class GenericApiSource(val manifest: ExtensionManifest) : MangaSource {
         }
         val dto = parsed.work ?: parsed.works.firstOrNull()
             ?: throw Exception("Extensão ${manifest.name}: obra não encontrada")
-        if (dto.isAdult) throw IllegalStateException("Conteúdo adulto bloqueado")
         val fullWork = work.copy(
             title = dto.title,
             coverUrl = dto.coverUrl ?: work.coverUrl,
@@ -167,13 +163,11 @@ class GenericApiSource(val manifest: ExtensionManifest) : MangaSource {
         return parsed.pages
     }
 
-    /** GET de uma lista de obras; descarta as adultas antes de mapear. */
+    /** GET de uma lista de obras (1.0.5: sem filtro de adulto). */
     private suspend fun fetchWorks(url: String): List<Work> {
         val body = ApiClient.getJson(url)
         val parsed = ApiClient.json.decodeFromString<GenericWorksResponse>(body)
-        return parsed.works
-            .filter { !it.isAdult }
-            .map { it.toWork() }
+        return parsed.works.map { it.toWork() }
     }
 
     private fun GenericWorkDto.toWork() = Work(

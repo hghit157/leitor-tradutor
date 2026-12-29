@@ -22,9 +22,9 @@
 // ChildFirstClassLoader), Source ou SourceFactory.
 //
 // Só lib 1.6 (tachiyomix.extensionLib) — igual ao Mihon atual.
-// Extensões adultas (nsfw=1 ou contentWarning=2) não carregam.
-// Extensões com contentWarning=1 (MIXED, ex.: o próprio MangaDex)
-// carregam, e as obras adultas são filtradas por obra no adaptador.
+// 1.0.5: SEM filtro de conteúdo adulto, por decisão do usuário
+// (28/12/2026, 21:09): extensões nsfw=1 e contentWarning=2
+// carregam como as outras, sem bloqueio.
 package com.multifontes.leitor.tradutor.data.mihon
 
 import android.content.Context
@@ -164,9 +164,6 @@ object MihonExtensionLoader {
             contentWarning = info.contentWarning,
         )
         try {
-            if (info.nsfw == 1 || info.contentWarning == 2) {
-                return base.copy(error = "Extensão adulta — bloqueada")
-            }
             val pkgInfo = runCatching {
                 context.packageManager.getPackageInfo(info.packageName, packageFlags())
             }.getOrNull()

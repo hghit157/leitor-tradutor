@@ -6,7 +6,7 @@ package com.multifontes.leitor.tradutor.data.extensions
  * (ou um manifesto sintético, no caso das embutidas), se está
  * instalada, se está ativada e se é embutida no app.
  *
- * As embutidas (MangaDex) têm [builtIn] = true e
+ * As embutidas (1.0.5: já não há nenhuma) têm [builtIn] = true e
  * [installed] = true sempre — não se desinstalam nem se desativam.
  * Uma extensão de APK tem [builtIn] = false; [installed] = true
  * significa que o PackageManager a encontrou (um APK desinstalado

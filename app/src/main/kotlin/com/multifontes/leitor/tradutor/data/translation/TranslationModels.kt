@@ -11,7 +11,7 @@
 // tradução linha a linha (ML Kit Translate, modelo baixado sob demanda via
 // Play Services) -> TranslationResult com caixas normalizadas 0..1.
 //
-// Nada de conteúdo +18 aqui: esta função não toca em Work.isAdult nem no
+// Esta função não toca em Work.isAdult nem no
 // bloqueio do repositório; só traduz a imagem que o leitor já mostra.
 package com.multifontes.leitor.tradutor.data.translation
 
