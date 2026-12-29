@@ -1,4 +1,113 @@
-# STATUS — Otaku Translate 1.0.5
+# STATUS — Otaku Translate 1.0.6
+
+## 1.0.6 — libs do host para as extensões Mihon (28/12/2026)
+
+Versão **1.0.6 / versionCode 7**. **NADA publicado no GitHub —
+fix pronto localmente; a publicação fica para o agente
+principal.** Otaku Life normal e Otaku Life Teste intocados.
+Sem MangaDex e sem filtros — a 1.0.5 fica como está.
+
+### 1. O bug da 1.0.5 (print do usuário, 28/12 às 21:38)
+- Ao abrir os detalhes de uma obra do Comikey: "Não foi possível
+  carregar os detalhes: Fonte Comikey (en): falha ao carregar
+  detalhes (java.lang.NoClassDefFoundError: Failed resolution of:
+  Lkotlinx/serialization/json/okio/OkioStreamsKt;)".
+- A extensão carregava e aparecia nas listas, mas ao executar o
+  código da fonte faltava uma classe que ela espera do host.
+- Causa raiz: `kotlinx.serialization.json.okio.OkioStreamsKt`
+  vive no artefacto separado `kotlinx-serialization-json-okio`
+  (desde a 1.8.0) — o artefacto `kotlinx-serialization-json`
+  normal NÃO o traz — e o host 1.0.5 não tinha esse artefacto.
+  As extensões compilam contra estas libs com compileOnly (não
+  vêm no dex delas) e esperam que o host as forneça, igual ao
+  Mihon. O `ChildFirstClassLoader` já delegava `kotlinx.*` ao
+  pai — mas o pai também não tinha a classe.
+
+### 2. Prever em vez de corrigir um por um (pergunta dele)
+- Em vez de corrigir só o OkioStreamsKt, o conjunto que o host
+  fornece às extensões foi varrido de uma vez: os dex REAIS de 7
+  extensões (Comikey 1.6.15, MangaDex 1.6.9, Argos Scan 1.6.30,
+  HipercooL 1.6.67, Hunters Scans 1.6.81, Leitura Manga 1.6.4,
+  Manga Flix 1.6.2, do repo keiyoushi) foram lidos classe a
+  classe — referenciadas mas não definidas no dex, cruzadas com
+  as classes que o host fornece. Resultado: a ÚNICA classe em
+  falta nas 7 era o `OkioStreamsKt` (a varredura ampla, fora dos
+  pacotes parent-first, só encontrou ainda o
+  `dalvik.annotation.Signature`, que é metadado do dex e nunca é
+  carregado em runtime). Prova em `/tmp/dexscan/scan.py`
+  (script) e `/tmp/hostlibs-test/Test.kt` (teste JVM).
+- Por isso o fix junta o artefacto em falta E, por prevenção
+  igual ao Mihon, os outros dois do conjunto canónico do Mihon
+  que nenhuma das 7 referencia hoje (protobuf e RxJava 1) — ver
+  o registo abaixo.
+
+### 3. Registo: libs que o host fornece às extensões
+- `kotlinx-serialization-json 1.11.0` — já estava.
+- `kotlinx-serialization-json-okio 1.11.0` — NOVO na 1.0.6, o
+  fix do bug (traz `OkioStreamsKt`, `decodeFromBufferedSource`,
+  `encodeToBufferedSink`).
+- `kotlinx-serialization-protobuf 1.11.0` — NOVO na 1.0.6, por
+  prevenção igual ao Mihon; nenhuma das 7 extensões varridas o
+  referencia.
+- `io.reactivex:rxjava 1.3.8` (pacote `rx.*`) — NOVO na 1.0.6,
+  por prevenção igual ao Mihon; nenhuma das 7 extensões varridas
+  o referencia (a lib 1.6 é suspend-first). NÃO é o RxJava 3
+  (`io.reactivex.rxjava3`) — o Mihon também não o expõe.
+- OkHttp 5.4.0 (+ brotli/zstd), Okio 3.18.1, Jsoup 1.18.3,
+  kotlinx-coroutines 1.11.0, Injekt (fork null2264),
+  androidx.preference 1.2.1 — já estavam.
+- NÃO adicionados (verificado): Gson — não está no catálogo do
+  Mihon e nenhuma das 7 extensões o referencia; xmlutil — o
+  Mihon expõe-no, mas nenhuma das 7 extensões o referencia.
+- Se uma fonte futura falhar com NoClassDefFoundError, a mensagem
+  de erro já diz a classe em falta (`MihonExtensionLoader`
+  mostra a causa raiz): é só ver a que artefacto ela pertence
+  neste registo e juntá-la a `app/build.gradle.kts`.
+- Delegação (`ChildFirstClassLoader`, sem mudança de lista na
+  1.0.6 — já cobria tudo): `kotlin.*`, `kotlinx.*`, `okhttp3.*`,
+  `okio.*`, `org.jsoup.*`, `rx.*`, `io.reactivex.*`,
+  `eu.kanade.tachiyomi.*`, `uy.kohesive.injekt.*`,
+  `com.squareup.zstd.*`, `org.brotli.*`, `com.google.gson.*`,
+  `android.*`, `androidx.*`, `java.*`, `javax.*`, `org.json.*`.
+
+### 4. Verificação
+- Compile-check local: **EXIT=0, 64 ficheiros, 0 erros,
+  0 warnings** (`~/workspace/.compile-check/check-tradutor.sh`).
+- Prova JVM (`/tmp/hostlibs-test/Test.kt`, 4/4 PASS): o jar
+  json-okio-jvm 1.11.0 contém o `OkioStreamsKt`; o jar json
+  1.11.0 NÃO o contém (causa raiz); o `ChildFirstClassLoader`
+  REAL (compilado pelo compile-check) delega a classe ao pai; um
+  classloader-pai com o jar resolve a classe.
+- Auditoria dos 4 padrões limpa: `const val` só literais (o único
+  caso é `ACTION_EXTENSION_SOURCE = ExtensionManifest.…`, referência
+  a outro const — pré-existente); sem smart cast em propriedade
+  delegada; sem choque de assinatura JVM; o único `launch` sem
+  import de coroutines é o `apkPicker.launch(...)`
+  (ActivityResultLauncher, falso positivo já conhecido). Compose só
+  é validado pelo GitHub Actions.
+
+### 5. Teste no Edge 30 Pro (passo a passo)
+1. Instalar a APK 1.0.6 e confirmar em Mais > Sobre que diz 1.0.6.
+2. Abrir os detalhes de uma obra do Comikey — têm de carregar
+   sem NoClassDefFoundError (o bug da 1.0.5).
+3. Abrir os detalhes de uma obra de outra extensão (ex.: Argos
+   Scan e Manga Flix) — também sem erro.
+4. Ver capítulos e abrir uma página com tradução
+   ("Traduzir página") numa obra de extensão.
+5. Explorar/Buscar continuam a agregar as fontes ativas; sem
+   MangaDex e sem filtros, como na 1.0.5.
+
+### 6. Ficheiros da 1.0.6
+- Alterados: `app/build.gradle.kts` (1.0.6/vc7 + 3 deps novas),
+  `data/mihon/MihonRuntime.kt` (defaults 1.0.6/vc7),
+  `data/mihon/ChildFirstClassLoader.kt` (só comentário: aponta
+  para este registo), `README.md`, `docs/extensions-v1.md`,
+  `STATUS.md` (esta secção).
+- Fora do projeto (não publicado):
+  `~/workspace/.compile-check/check-tradutor.sh` (cabeçalho
+  1.0.5 → 1.0.6).
+- Scripts de prova (não publicados): `/tmp/dexscan/scan.py` +
+  7 APKs reais do keiyoushi; `/tmp/hostlibs-test/Test.kt`.
 
 ## 1.0.5 — sem MangaDex + todas as extensões, sem filtro nenhum (28/12/2026)
 

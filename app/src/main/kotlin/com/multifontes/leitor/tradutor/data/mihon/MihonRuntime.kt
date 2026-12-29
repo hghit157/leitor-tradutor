@@ -38,11 +38,11 @@ object MihonRuntime {
         private set
 
     /** Versão do host, lida do PackageManager no init. */
-    var versionCode: Int = 4
+    var versionCode: Int = 7
         private set
 
     /** Versão do host, lida do PackageManager no init. */
-    var versionName: String = "1.0.3"
+    var versionName: String = "1.0.6"
         private set
 
     /** Idempotente e seguro a chamar de qualquer thread. */

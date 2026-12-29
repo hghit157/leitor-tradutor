@@ -47,6 +47,12 @@ class ChildFirstClassLoader(
          * (com.squareup.zstd.okio, usado pelo cache de filtros do
          * KeiSource) e o brotli (org.brotli, usado pelo
          * okhttp-brotli).
+         *
+         * Delegar o pacote NÃO basta: a classe tem de existir no
+         * APK do host. O registo das libs que o host fornece às
+         * extensões está em STATUS.md (secção 1.0.6) — se uma fonte
+         * falhar com NoClassDefFoundError, é lá que se vê o que
+         * falta juntar a app/build.gradle.kts.
          */
         val PARENT_FIRST_PACKAGES: List<String> = listOf(
             "java.",

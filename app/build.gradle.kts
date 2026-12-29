@@ -21,8 +21,8 @@ android {
         applicationId = "com.multifontes.leitor.tradutor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
     }
 
     // Otaku Translate 1.0.0: só arm64-v8a — o APK universal (~520 MB
@@ -149,6 +149,24 @@ dependencies {
     // precisa da classe no classpath e no runtime.
     implementation("androidx.preference:preference:1.2.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    // 1.0.6 — libs que o host TEM de fornecer às extensões Mihon
+    // (igual ao Mihon: ver o registo em STATUS.md, secção 1.0.6).
+    // As extensões compilam contra elas com compileOnly — não vêm
+    // no dex delas — e o ChildFirstClassLoader delega os pacotes ao
+    // pai. Sem isto, a fonte rebenta com NoClassDefFoundError ao
+    // primeiro uso (foi o OkioStreamsKt do Comikey na 1.0.5).
+    // json-okio 1.11.0: decodeFromBufferedSource/encodeToBufferedSink
+    // (o artefacto json normal NÃO traz o pacote .okio — a partir
+    // da 1.8.0 ele vive neste artefacto separado).
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.11.0")
+    // protobuf 1.11.0: o Mihon expõe-no às extensões; nenhuma das
+    // 7 extensões varridas na 1.0.6 o referencia, mas fica por
+    // prevenção, igual ao Mihon (custa ~115 KB).
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")
+    // RxJava 1.3.8 (pacote rx.*): o Mihon expõe-no às extensões;
+    // nenhuma das 7 extensões varridas o referencia (a lib 1.6 é
+    // suspend-first), mas fica por prevenção, igual ao Mihon.
+    implementation("io.reactivex:rxjava:1.3.8")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("androidx.room:room-runtime:2.7.1")
     implementation("androidx.room:room-ktx:2.7.1")

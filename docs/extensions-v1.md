@@ -273,3 +273,21 @@ cf_clearance; `Sources.mangaSources` vazio; `ExtensionRegistry`
 sem `builtInInfos`. Sem filtro de conteúdo adulto no loader, no
 índice de repo, no adaptador Mihon, na extensão v1 e no
 repositório. Ver `STATUS.md` 1.0.5.
+
+## 9. 1.0.6 — libs do host para as extensões (28/12/2026)
+
+Bug da 1.0.5: os detalhes do Comikey rebentavam com
+`NoClassDefFoundError: kotlinx/serialization/json/okio/OkioStreamsKt`
+— classe que a extensão espera do host e o host não tinha
+(o artefacto `json` não traz o pacote `.okio`; ele vive no
+artefacto separado `json-okio`). Fix: o host passa a fornecer o
+conjunto que o Mihon expõe às extensões — ver o registo completo
+em `STATUS.md` 1.0.6, secção 3 (json-okio 1.11.0, protobuf
+1.11.0 e RxJava 1.3.8 juntaram-se ao json, OkHttp, Okio, Jsoup,
+coroutines, Injekt e preference). A varredura dos dex reais de 7
+extensões (Comikey, MangaDex, Argos Scan, HipercooL, Hunters
+Scans, Leitura Manga, Manga Flix) provou que o `OkioStreamsKt`
+era a única classe em falta — depois do fix, zero em falta.
+Se uma fonte futura falhar com `NoClassDefFoundError`, a mensagem
+já diz a classe: ver a que artefacto pertence no registo do
+`STATUS.md` e juntá-lo a `app/build.gradle.kts`.
